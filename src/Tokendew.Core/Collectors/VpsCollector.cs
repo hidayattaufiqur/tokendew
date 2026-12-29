@@ -1,13 +1,18 @@
 using System.Diagnostics;
 using System.Text;
-using Tokendew.App;
 using Tokendew.State;
 
 namespace Tokendew.Collectors;
 
-sealed class VpsCollector(ReadingStore store, Func<string> target, KillOnCloseJob job, string sshPath)
+interface IReaderLauncher
 {
-    static readonly TimeSpan Silence = TimeSpan.FromSeconds(45);
+    Process? Launch(out string problem);
+    string Explain(string complaint);
+}
+
+sealed class VpsCollector(ReadingStore store, IReaderLauncher launcher, string scriptPath)
+{
+    static readonly TimeSpan Silence = TimeSpan.FromSeconds(45), History = TimeSpan.FromDays(35);
     static readonly string[] SourcesWithoutSpend = ["kanban", "quota"];
 
     readonly WakeSignal wake = new();
@@ -49,51 +54,44 @@ sealed class VpsCollector(ReadingStore store, Func<string> target, KillOnCloseJo
 
     async Task<string> ConnectOnce(CancellationToken stop)
     {
-        var host = target();
-        if (!Settings.IsValidVpsTarget(host)) return "No VPS is set up";
-        if (!File.Exists(sshPath)) return "Windows OpenSSH is not installed";
-        if (!File.Exists(AppPaths.VpsCollector)) return "The VPS collector script is missing";
+        if (!File.Exists(scriptPath)) return "The VPS collector script is missing";
 
         using var current = connection = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        using var ssh = new Process { StartInfo = SshCommand(host) };
-        Task<string>? errors = null;
         try
         {
-            ssh.Start();
-            job.Add(ssh);
-            errors = ssh.StandardError.ReadToEndAsync(CancellationToken.None);
-            await SendScript(ssh.StandardInput, current.Token);
-            await ReadLines(ssh.StandardOutput, current.Token);
+            using var reader = launcher.Launch(out var problem);
+            return reader is null ? problem : await Listen(reader, current.Token);
         }
-        catch (OperationCanceledException) when (current.IsCancellationRequested) { return "Reconnecting to the VPS"; }
+        finally { connection = null; }
+    }
+
+    async Task<string> Listen(Process reader, CancellationToken stop)
+    {
+        var errors = reader.StandardError.ReadToEndAsync(CancellationToken.None);
+        try
+        {
+            await SendScript(reader.StandardInput, stop);
+            await ReadLines(reader.StandardOutput, stop);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { return "Reconnecting to the VPS"; }
         catch (TimeoutException) { return "The VPS went quiet"; }
         catch (IOException error) { Log.Error("vps", error); }
-        finally
-        {
-            connection = null;
-            if (errors is not null) Stop(ssh);
-        }
-        var complaint = errors is null ? "" : await errors;
-        if (complaint.Length > 0) Log.Info($"vps ssh said: {complaint[..Math.Min(300, complaint.Length)]}");
-        return FriendlyNote(complaint);
+        finally { Stop(reader); }
+        var complaint = await errors;
+        if (complaint.Length > 0) Log.Info($"vps said: {complaint[..Math.Min(300, complaint.Length)]}");
+        return launcher.Explain(complaint);
     }
 
-    ProcessStartInfo SshCommand(string host)
+    public static ProcessStartInfo ReaderCommand(string program, params IEnumerable<string> arguments) => new(program, arguments)
     {
-        var start = new ProcessStartInfo(sshPath)
-        {
-            UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-        };
-        string[] arguments = ["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", host, "python3", "-u", "-"];
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        return start;
-    }
+        UseShellExecute = false, CreateNoWindow = true,
+        RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+        StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+    };
 
-    static async Task SendScript(StreamWriter input, CancellationToken stop)
+    async Task SendScript(StreamWriter input, CancellationToken stop)
     {
-        var script = (await File.ReadAllTextAsync(AppPaths.VpsCollector, stop)).ReplaceLineEndings("\n");
+        var script = (await File.ReadAllTextAsync(scriptPath, stop)).ReplaceLineEndings("\n");
         await input.BaseStream.WriteAsync(Encoding.UTF8.GetBytes(script), stop);
         input.Close();
     }
@@ -122,6 +120,7 @@ sealed class VpsCollector(ReadingStore store, Func<string> target, KillOnCloseJo
                 earlier = store.Current.Vps.Requests;
             }
             received.AddRange(snapshot.Requests);
+            received.RemoveAll(r => r.At < now - History);
             // A connection that opens without one of the spend sources lacks rows that the connection before it had.
             if (spendIsComplete) earlier = [];
             CommandCodeRequest[] requests = earlier.Count == 0 ? [.. received] : [.. earlier.Union(received)];
@@ -134,26 +133,16 @@ sealed class VpsCollector(ReadingStore store, Func<string> target, KillOnCloseJo
             store.Update(r => r with { Vps = r.Vps with { SeenAt = now, SpendCompleteAt = spendIsComplete ? now : r.Vps.SpendCompleteAt, Note = note } });
     }
 
-    static void Stop(Process ssh)
+    static void Stop(Process reader)
     {
         try
         {
-            if (!ssh.HasExited) ssh.Kill();
+            if (!reader.HasExited) reader.Kill();
         }
         catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            Log.Error("vps ssh stop", error);
+            Log.Error("vps stop", error);
         }
-    }
-
-    internal static string FriendlyNote(string complaint)
-    {
-        bool Says(params string[] words) => words.Any(w => complaint.Contains(w, StringComparison.OrdinalIgnoreCase));
-        return Says("Permission denied") ? "The VPS refused the SSH key"
-            : Says("Host key verification failed", "REMOTE HOST IDENTIFICATION") ? "The VPS host key is unknown or has changed"
-            : Says("Could not resolve", "timed out", "unreachable", "refused", "No route") ? "The VPS is not reachable, is Tailscale on?"
-            : Says("Traceback", "python3") ? "The VPS collector stopped with an error"
-            : "The VPS connection closed";
     }
 }
 

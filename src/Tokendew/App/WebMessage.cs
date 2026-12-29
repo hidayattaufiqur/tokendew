@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Tokendew.State;
 
 namespace Tokendew.App;
 
@@ -58,7 +59,8 @@ abstract record WebMessage
             var next = setting.Name switch
             {
                 "vpsTarget" when value.ValueKind == JsonValueKind.String && Settings.IsValidVpsTarget(value.GetString()!) => patch with { VpsTarget = value.GetString() },
-                "notifyAt" when value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var percent) && Settings.IsValidNotifyAt(percent) => patch with { NotifyAt = percent },
+                "notifyAt" when value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var percent) && VisibleSettings.IsValidNotifyAt(percent) => patch with { NotifyAt = percent },
+                "phoneUrl" when value.ValueKind == JsonValueKind.String && Settings.IsValidPhoneUrl(value.GetString()!) => patch with { PhoneUrl = value.GetString() },
                 "hideTitles" when IsBool(value) => patch with { HideTitles = value.GetBoolean() },
                 "panelPinned" when IsBool(value) => patch with { PanelPinned = value.GetBoolean() },
                 "startWithWindows" when IsBool(value) => patch with { StartWithWindows = value.GetBoolean() },

@@ -22,7 +22,7 @@ sealed class CollectorSet : IDisposable
         usage = new(store);
         agents = new(store);
         openCode = new(store, AppPaths.OpenCodeDatabase);
-        vps = new(store, vpsTarget, job, AppPaths.Ssh);
+        vps = new(store, new SshLauncher(vpsTarget, job, AppPaths.Ssh), AppPaths.VpsCollector);
 
         Watch(AppPaths.T3Caches, claude.FileName, claude);
         Watch(AppPaths.T3Caches, gemini.FileName, gemini);

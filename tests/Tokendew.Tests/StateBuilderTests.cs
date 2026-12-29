@@ -217,7 +217,7 @@ public class StateBuilderTests
         Assert.Equal(["id", "name", "status", "note", "checkedAt", "estimated", "windows", "today"], root.GetProperty("limits")[0].EnumerateObject().Select(p => p.Name));
         Assert.Equal(["id", "label", "usedPercent", "resetsAt", "durationMins", "usedUsd", "limitUsd"], root.GetProperty("limits")[0].GetProperty("windows")[0].EnumerateObject().Select(p => p.Name));
         Assert.Equal(["day", "claude", "gemini", "commandcode"], root.GetProperty("history")[0].EnumerateObject().Select(p => p.Name));
-        Assert.Equal(["vpsTarget", "hideTitles", "panelPinned", "notifyAt", "startWithWindows"], root.GetProperty("settings").EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["vpsTarget", "hideTitles", "panelPinned", "notifyAt", "startWithWindows", "phoneUrl"], root.GetProperty("settings").EnumerateObject().Select(p => p.Name));
     }
 
     [Fact]

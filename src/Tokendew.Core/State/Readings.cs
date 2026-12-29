@@ -33,6 +33,13 @@ record VpsReading(bool Connected, string? Note, DateTimeOffset? SeenAt, DateTime
 
 record Failure(string Note, DateTimeOffset Since);
 
+record LaptopLink(DateTimeOffset? ReportedAt)
+{
+    static readonly TimeSpan SilentAfter = TimeSpan.FromSeconds(90);
+
+    public bool IsAsleep(DateTimeOffset now) => !(now - ReportedAt < SilentAfter);
+}
+
 record Readings
 {
     public T3Limits? Claude { get; init; }
@@ -41,6 +48,7 @@ record Readings
     public T3Agents? T3 { get; init; }
     public OpenCodeReading? OpenCode { get; init; }
     public VpsReading Vps { get; init; } = VpsReading.Connecting;
+    public LaptopLink? LaptopLink { get; init; }
     public ImmutableSortedDictionary<string, Failure> Failures { get; init; } = ImmutableSortedDictionary<string, Failure>.Empty;
 }
 

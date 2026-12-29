@@ -46,7 +46,8 @@ It was built for one person's setup. The server paths are at the top of
 - It reads no password, token or key, and no message text. Task titles are shown, with paths, addresses and secrets cut out; the
   tray menu can hide them.
 - It only reads. On the server it runs one Python script over ssh, which installs nothing and ends with the connection.
-- Nothing is sent to anybody.
+- Nothing is sent to anybody, unless you set up the optional [phone page](deploy/README.md): then your limits, usage and agents,
+  without task titles, go to your own server over your tailnet.
 
 ## Build and run
 
@@ -65,7 +66,7 @@ Tests:
 ```powershell
 dotnet test
 python -m unittest discover collector
-node --test tests/panel-settings.test.mjs
+node --test tests/panel-settings.test.mjs tests/bridge.test.mjs
 ```
 
 Data shapes and safety rules are in [docs/CONTRACT.md](docs/CONTRACT.md), the characters in [docs/CAST.md](docs/CAST.md).

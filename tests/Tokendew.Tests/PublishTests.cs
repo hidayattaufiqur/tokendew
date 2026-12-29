@@ -36,6 +36,11 @@ public sealed class PublishTests : IDisposable
     }
 
     [Fact]
+    public void The_phone_server_sends_the_policy_of_the_pages() =>
+        Assert.All(Directory.GetFiles(Path.Combine(Source, "web"), "index.html", SearchOption.AllDirectories),
+            page => Assert.Contains($"content=\"{Server.PhoneServer.PagePolicy}\"", File.ReadAllText(page)));
+
+    [Fact]
     public void A_release_has_the_current_pages_with_their_policy_and_nothing_private_or_unneeded()
     {
         var release = Published();
@@ -57,12 +62,14 @@ public sealed class PublishTests : IDisposable
         }
     }
 
-    [Fact]
-    public void The_panel_checks_the_vps_address_with_the_rule_of_the_host()
+    [Theory]
+    [InlineData("SSH_TARGET", "VpsTargetPattern")]
+    [InlineData("PHONE_URL", "PhoneUrlPattern")]
+    public void The_panel_checks_an_address_with_the_rule_of_the_host(string ruleOfPanel, string ruleOfHost)
     {
         var panel = File.ReadAllText(Path.Combine(Source, "web", "panel", "panel.js"));
-        var rule = Regex.Match(panel, @"const SSH_TARGET = /\^(.+)\$/;").Groups[1].Value;
-        var host = Regex.Match(File.ReadAllText(Path.Combine(Source, "Settings.cs")), @"\\A(.+)\\z").Groups[1].Value;
+        var rule = Regex.Match(panel, $@"const {ruleOfPanel} = /\^(.+)\$/;").Groups[1].Value;
+        var host = Regex.Match(File.ReadAllText(Path.Combine(Source, "Settings.cs")), $@"\\A(.+)\\z""\)\]\s+private static partial Regex {ruleOfHost}").Groups[1].Value;
         Assert.NotEmpty(rule);
         Assert.Equal(host, rule);
     }

@@ -10,6 +10,7 @@ static class Program
     [STAThread]
     static int Main(string[] arguments)
     {
+        Log.Folder = AppPaths.Logs;
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("crash", e.ExceptionObject as Exception ?? new InvalidOperationException("unknown"));
         SQLitePCL.Batteries_V2.Init();
 

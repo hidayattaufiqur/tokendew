@@ -17,6 +17,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\Tokendew\Tokendew.csproj" />
+    <ProjectReference Include="..\..\src\Tokendew.Server\Tokendew.Server.csproj" />
   </ItemGroup>
   <Target Name="DropUnusedWpfReference" BeforeTargets="ResolveAssemblyReferences">
     <ItemGroup>

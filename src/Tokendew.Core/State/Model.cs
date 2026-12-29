@@ -21,7 +21,10 @@ record HostStatus(bool Ok, string? Note, DateTimeOffset? SeenAt, string? Name);
 
 record HostStatuses(HostStatus Laptop, HostStatus Vps);
 
-record VisibleSettings(string VpsTarget, bool HideTitles, bool PanelPinned, int NotifyAt, bool StartWithWindows);
+record VisibleSettings(string VpsTarget, bool HideTitles, bool PanelPinned, int NotifyAt, bool StartWithWindows, string PhoneUrl = "")
+{
+    public static bool IsValidNotifyAt(int percent) => percent is >= 1 and <= 100;
+}
 
 record FarmState(string Type, DateTimeOffset Now, IReadOnlyList<ProviderLimits> Limits, IReadOnlyList<HistoryDay> History, Crew? Crew, IReadOnlyList<Agent> Agents, HostStatuses Hosts, VisibleSettings Settings);
 

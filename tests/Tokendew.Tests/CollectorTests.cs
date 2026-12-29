@@ -59,7 +59,7 @@ public sealed class CollectorTests : IDisposable
             @findstr "^" >"%~dp0script.txt"
             @type "%~dp0output.txt"
             """);
-        return new(store, () => "me@box", job, InFolder("ssh.cmd"));
+        return new(store, new SshLauncher(() => "me@box", job, InFolder("ssh.cmd")), AppPaths.VpsCollector);
     }
 
     [Theory]
@@ -91,7 +91,7 @@ public sealed class CollectorTests : IDisposable
         Assert.Equal(File.ReadAllLines(AppPaths.VpsCollector), LinesOf("script.txt"));
     }
 
-    static readonly CommandCodeRequest Routed = new(DateTimeOffset.UnixEpoch, 1, 10), Direct = new(DateTimeOffset.UnixEpoch, 2, 20);
+    static readonly CommandCodeRequest Routed = new(DateTimeOffset.UtcNow.AddDays(-1), 1, 10), Direct = new(DateTimeOffset.UtcNow.AddDays(-1), 2, 20);
 
     static VpsLine.Snapshot Snapshot(string[] failing, params CommandCodeRequest[] requests) => new(failing, [], [], null, requests);
 
@@ -121,6 +121,14 @@ public sealed class CollectorTests : IDisposable
         Assert.Equal([Routed, Direct], store.Current.Vps.Requests);
         reconnected.Apply(Snapshot([], Routed, Routed));
         Assert.Equal([Direct, Routed, Routed], store.Current.Vps.Requests);
+    }
+
+    [Fact]
+    public void Spend_older_than_the_history_is_dropped_while_the_connection_lasts()
+    {
+        using var job = new KillOnCloseJob();
+        Vps(job, "").Apply(Snapshot([], Routed with { At = DateTimeOffset.UtcNow.AddDays(-36) }, Direct));
+        Assert.Equal([Direct], store.Current.Vps.Requests);
     }
 
     [Fact]

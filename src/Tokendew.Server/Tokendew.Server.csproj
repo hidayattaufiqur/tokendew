@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>tokendew-server</AssemblyName>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- Linux servers often have no ICU library. On Windows this would break the lookup of time zones like Asia/Jakarta. -->
+    <InvariantGlobalization Condition="$(RuntimeIdentifier.StartsWith('linux'))">true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Tokendew.Core\Tokendew.Core.csproj" />
+    <Content Include="..\Tokendew\web\**" LinkBase="web" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\collector\vps_collector.py" Link="collector\vps_collector.py" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="Tokendew.Tests" />
+  </ItemGroup>
+</Project>

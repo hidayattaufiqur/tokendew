@@ -52,7 +52,8 @@ flowchart LR
   "hosts": { "laptop": { "ok": true, "note": null, "seenAt": "ISO" },
              "vps":    { "ok": true, "note": null, "seenAt": "ISO", "name": "pandabox" } },
   "settings": { "vpsTarget": "me@pandabox" | "", "hideTitles": false, "panelPinned": false,
-                "notifyAt": 80, "startWithWindows": false } }
+                "notifyAt": 80, "startWithWindows": false,
+                "phoneUrl": "https://pandabox.tailnet.ts.net:8446" | "" } }
 ```
 Activity meaning: `waiting` = needs the user (approval or question), `idle` = turn finished under 10 min
 ago, `sleeping` = quiet longer than that. The state is pushed on every change and at least every 5 s.
@@ -61,7 +62,7 @@ ago, `sleeping` = quiet longer than that. The state is pushed on every change an
 `{type:"ready"}`, `{type:"openFarm"}`, `{type:"openPanel"}`, `{type:"hide"}`, `{type:"drag"}` (start window move),
 `{type:"setSettings", settings:{...partial}}`, `{type:"refresh"}`.
 
-Outside WebView2 (`window.chrome?.webview` missing) pages load `../shared/demo-state.js`, which defines
+Opened from a file, pages load `../shared/demo-state.js`, which defines
 `window.DEMO_STATE`, so they can be screenshotted in a plain browser. Query `?hour=21` forces the farm's time.
 The host serves `web/` at `https://tokendew.app.local/`. CSP: `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:`.
 
@@ -109,3 +110,29 @@ restarts at `resetAt` and moves one calendar month. Totals always come from the 
 Summed request costs run about 20 % under the official figure, so `estimated: true` whenever anything was added to the
 anchor. `checkedAt` = `generated_at`. Older than 9 h = `stale` with a note. No snapshot at all: `usedPercent: null`,
 `limitUsd: null`, `usedUsd` from history, `status: "unavailable"` and a note.
+
+## Phone page (optional)
+A small server on the VPS shows the same two pages to your phone. It listens on 127.0.0.1 only; `tailscale serve` puts it on your
+own tailnet with HTTPS. It is never reachable from the internet.
+
+```mermaid
+flowchart LR
+  L["Tokendew on the laptop"] -->|"laptop report, POST /api/laptop"| S["Tokendew.Server on the VPS"]
+  C["vps_collector.py, started by the server"] --> S
+  S -->|"state JSON, GET /api/events"| P["Phone browser"]
+```
+
+- **One state builder.** `src/Tokendew.Core` (net10.0) holds State, VpsLine, VpsCollector and the report; the tray app and the server both use it.
+- **The server collects the VPS part itself** (same script, run as a local child process), so Hermes and Command Code stay live while
+  the laptop sleeps. The laptop part is the last report, kept on disk so a restart does not lose it.
+- **Laptop report**: Claude and Gemini limits, daily usage, laptop agents and laptop OpenCode requests, plus `timeZone` (IANA name), `notifyAt` and `hideTitles`.
+  **Task titles of the laptop are never in it** (always null): they can name clients. Sent when something changed, at most every
+  5 s and at least every 30 s, only while a phone page address is set in `settings.json` / the panel's settings (`phoneUrl`, default "").
+- **No report for 90 s** = laptop asleep: `hosts.laptop.ok` false with a note, its agents sleep, its limits keep their last
+  reading and turn stale by age. Before the first report ever, the laptop part is unknown (null), never 0.
+- **Requests the server answers**: `GET /` (redirects to `panel/index.html`), the files of `web/`, `GET /api/events` (Server-Sent Events, each `data:` line is one state JSON as above,
+  first one at once, then on change and at least every 5 s), `POST /api/laptop`. Everything else is 404.
+- **Safety**: Host must be localhost, 127.0.0.1 or end in `.ts.net` (stops DNS rebinding); `POST` needs `Content-Type: application/json` and the
+  header `X-Tokendew: laptop` (other sites cannot send it without a CORS preflight, which is never granted) and a body of at most 4 MB, measured after unpacking (the laptop sends it with `Content-Encoding: gzip`); the page's CSP is also sent as a header.
+- **Bridge modes** (`Bridge.mode`): `app` inside WebView2, `live` when served over http(s), `demo` from a file. In `live` mode the pages only
+  read (`data-mode` on `<html>` carries the mode for the CSS, `Bridge.watchLink` tells whether the stream is open): openFarm/openPanel navigate, refresh reconnects, settings, pin and hide are not shown. The event stream closes while the page is hidden.

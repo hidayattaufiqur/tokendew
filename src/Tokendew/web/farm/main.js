@@ -1,7 +1,8 @@
 (function (F) {
   'use strict';
 
-  const LIVELY_MS = 1000 / 20, QUIET_MS = 1000 / 10, RESTING_MS = 1000 / 6, STILL_MS = 1000, RENDER_BUDGET_MS = 4;
+  const LIVELY_MS = 1000 / 20, QUIET_MS = 1000 / 10, RESTING_MS = 1000 / 6, STILL_MS = 1000, DRAG_MS = 1000 / 30, RENDER_BUDGET_MS = 4;
+  const DRAG_SLOP = 8, FINGER_SLACK = 10, SILENT_HOST_AFTER = 30000;
   const query = new URLSearchParams(location.search);
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const canvas = document.getElementById('scene');
@@ -9,6 +10,7 @@
   const timing = { frames: 0, total: 0, worst: 0 };
 
   let clock = 0, last = performance.now(), scale = 2, timer = 0, state = null, pinned = null, pointed = null, season = '', present = null, shownMinute = 0;
+  let link = 'open', isTouch = false, held = null, dragged = false;
 
   const hud = new F.Hud({
     onFocusAgent: id => { pinned = { kind: 'agent', id }; },
@@ -31,7 +33,8 @@
   function fit() {
     const dpr = devicePixelRatio || 1, w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
     if (!w || !h) return;
-    const roomy = Math.min(w / F.CORE.w, h / F.CORE.h);
+    const isPhoneUpright = innerWidth < 600 && innerHeight > innerWidth;
+    const roomy = Math.min(w / (isPhoneUpright ? F.CORE.w / 2 : F.CORE.w), h / F.CORE.h);
     scale = Math.max(1, Math.floor(roomy + 0.06));
     if (scale === 1 && roomy > 1.55) scale = 2;
     season = moment().season;
@@ -68,11 +71,19 @@
       shownMinute = now.minute;
       hud.showClock(now.date, now.hour, now.season, now.weather);
     }
+    hud.showSilence(silenceText(), link === 'connecting');
     hud.nudge(!calm.matches && clock % 1200 >= 600);
     showCard();
   }
 
+  function silenceText() {
+    if (link !== 'open') return link === 'lost' ? 'no connection' : 'updating…';
+    const silence = window.Bridge.mode === 'app' && state ? performance.now() - state.receivedAt : 0;
+    return silence > SILENT_HOST_AFTER ? `no update for ${F.span(silence)}` : '';
+  }
+
   function frame() {
+    clearTimeout(timer);
     timer = 0;
     if (document.hidden) return;
     const start = performance.now();
@@ -85,7 +96,7 @@
     timing.frames++;
     timing.total += spent;
     timing.worst = Math.max(timing.worst, spent);
-    schedule(Math.max(4, (calm.matches ? STILL_MS : scene.lively ? LIVELY_MS : scene.resting ? RESTING_MS : QUIET_MS) - spent));
+    schedule(Math.max(4, (held ? DRAG_MS : calm.matches ? STILL_MS : scene.lively ? LIVELY_MS : scene.resting ? RESTING_MS : QUIET_MS) - spent));
   }
 
   function schedule(wait) {
@@ -111,10 +122,32 @@
 
   function pickAt(event) {
     const unit = cssPerPixel();
-    return scene.pick(event.clientX / unit, event.clientY / unit);
+    return scene.pick(event.clientX / unit, event.clientY / unit, isTouch ? FINGER_SLACK / unit : 0);
   }
 
+  function drag(event) {
+    if (!event.isPrimary) return;
+    const dx = event.clientX - held.x, dy = event.clientY - held.y, unit = cssPerPixel();
+    if (!dragged && Math.hypot(dx, dy) < DRAG_SLOP) return;
+    dragged = true;
+    pinned = null;
+    scene.lookFrom(held.camera.x - dx / unit, held.camera.y - dy / unit);
+  }
+
+  canvas.addEventListener('pointerdown', event => {
+    if (!event.isPrimary) return;
+    isTouch = event.pointerType === 'touch';
+    dragged = false;
+    held = scene.isHalfView || (isTouch && scene.cropped) ? { x: event.clientX, y: event.clientY, camera: { ...scene.camera } } : null;
+    if (!held) return;
+    canvas.setPointerCapture(event.pointerId);
+    requestAnimationFrame(frame);
+  });
+  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, event => { if (event.isPrimary) held = null; });
   canvas.addEventListener('pointermove', event => {
+    if (held) return drag(event);
+    if (event.pointerType === 'touch') return;
+    if (!scene.isHalfView) scene.look = null;
     pointed = pickAt(event);
     canvas.classList.toggle('pointing', !!pointed);
     const unit = cssPerPixel();
@@ -122,6 +155,7 @@
   });
   canvas.addEventListener('pointerleave', () => { pointed = null; });
   canvas.addEventListener('click', event => {
+    if (dragged) return;
     const hit = pickAt(event);
     pinned = hit && !(pinned && pinned.id === hit.id && pinned.kind === hit.kind) ? hit : null;
   });
@@ -157,6 +191,7 @@
 
   fit();
   window.Bridge.subscribe(receive);
+  window.Bridge.watchLink(next => { link = next; });
   window.Bridge.send({ type: 'ready' });
   schedule(0);
 })(window.Farm);

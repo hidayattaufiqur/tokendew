@@ -25,7 +25,7 @@ function openPanel() {
     document: { getElementById: node, querySelector: node, querySelectorAll: () => [], addEventListener() {}, activeElement: null },
     Dom: { el: () => ({}), morphChildren() {} },
     Pixel: new Proxy({}, { get: () => () => ({}) }),
-    Bridge: { isDemo: false, send: (message) => sent.push(message), subscribe: (callback) => { receive = callback; } },
+    Bridge: { mode: "app", isDemo: false, watchLink: (callback) => callback("open"), send: (message) => sent.push(message), subscribe: (callback) => { receive = callback; } },
     setInterval() {}, Intl, console,
   });
   vm.runInContext(readFileSync(new URL("panel/panel.js", web), "utf8"), context);
@@ -41,6 +41,13 @@ function openPanel() {
       return sent.map((message) => message.settings.vpsTarget);
     },
     message: () => node("vps-message").textContent,
+    savePhone(address) {
+      sent.length = 0;
+      node("field phoneUrl").value = address;
+      node("phone-form").listeners.submit({ preventDefault() {} });
+      return sent.map((message) => message.settings.phoneUrl);
+    },
+    phoneMessage: () => node("phone-message").textContent,
   };
 }
 
@@ -61,4 +68,17 @@ test("Saved is said only when the host has it", () => {
   assert.equal(panel.message(), "Saving…");
   panel.push({ vpsTarget: "new@box" });
   assert.equal(panel.message(), "Saved.");
+});
+
+test("only a tailnet address or nothing is sent as the phone page", () => {
+  const panel = openPanel();
+  for (const address of ["pandabox.ts.net", "http://pandabox.ts.net", "https://example.com", "https://pandabox.ts.net/panel", "https://pandabox.ts.net:65536"]) {
+    assert.deepEqual(panel.savePhone(address), [], address);
+    assert.match(panel.phoneMessage(), /ts\.net/);
+  }
+  assert.deepEqual(panel.savePhone(" https://pandabox.ts.net:8446 "), ["https://pandabox.ts.net:8446"]);
+  panel.push({ phoneUrl: "https://pandabox.ts.net:8446" });
+  assert.equal(panel.phoneMessage(), "Saved.");
+  assert.deepEqual(panel.savePhone(""), [""]);
+  assert.equal(panel.message(), "");
 });

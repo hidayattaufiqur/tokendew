@@ -44,6 +44,13 @@
       g.drawImage(skyIcon(part, weather), 0, 0);
     }
 
+    showSilence(text, isCalm) {
+      const sign = byId('silence');
+      setText(sign, text);
+      sign.hidden = !text;
+      sign.classList.toggle('calm', isCalm);
+    }
+
     nudge(up) { byId('hosts').classList.toggle('nudged', up); }
 
     showState(state) {
@@ -52,7 +59,7 @@
       if (!box.children.length) for (const id of ['laptop', 'vps']) box.append(hostRow(id));
       for (const id of ['laptop', 'vps']) {
         const row = box.querySelector(`[data-host="${id}"]`), mine = agents.filter(a => (a.host === 'vps') === (id === 'vps'));
-        setText(row.firstChild, hostName(state, id));
+        setText(row.querySelector('b > span'), hostName(state, id));
         row.classList.toggle('lost', state.hosts?.[id]?.ok === false);
         const waiting = mine.filter(a => a.activity === 'waiting').length, asleep = mine.filter(a => ASLEEP.has(a.activity)).length;
         for (const [name, count, word] of [['working', mine.length - waiting - asleep, 'working'], ['waiting', waiting, 'waiting'], ['asleep', asleep, 'resting']]) {
@@ -116,7 +123,7 @@
       let left = anchor.x - w / 2, top = anchor.y - h - 14;
       if (top < hudBottom) { top = Math.max(hudBottom, Math.min(anchor.y - h / 2, innerHeight - h - edge)); left = anchor.x + anchor.half + 14; }
       if (left + w > innerWidth - edge) left = top < anchor.y - h ? innerWidth - edge - w : anchor.x - anchor.half - 14 - w;
-      card.style.transform = `translate(${Math.round(Math.max(edge, left))}px, ${Math.round(top)}px)`;
+      card.style.transform = `translate(${Math.round(Math.max(edge, Math.min(left, innerWidth - edge - w)))}px, ${Math.round(top)}px)`;
     }
   }
 
@@ -132,6 +139,7 @@
       cell.append(document.createElement('b'), document.createElement('i'));
       counts.append(cell);
     }
+    name.append(document.createElement('span'));
     row.append(name, counts);
     return row;
   }
@@ -203,5 +211,5 @@
     return p.canvas();
   }
 
-  Object.assign(F, { Hud });
+  Object.assign(F, { Hud, span });
 })(window.Farm);

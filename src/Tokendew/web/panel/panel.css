@@ -109,7 +109,7 @@ button, input { font: inherit; color: inherit; }
 .window-left b { font-size: 13px; }
 .window-wait { text-align: right; }
 .window-at { text-align: right; color: var(--ink-soft); font-size: 11px; }
-.window-wait:has(+ .window-at:empty) { grid-column: 4 / -1; }
+.window-wait:where(:has(+ .window-at:empty)) { grid-column: 4 / -1; }
 
 [data-status="stale"] .water { opacity: 0.55; }
 .trough { height: 10px; background: var(--trough); box-shadow: inset 0 0 0 1px var(--hairline); }
@@ -225,4 +225,87 @@ input[type="range"]::-webkit-slider-thumb {
 @keyframes turn { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation: none !important; }
+}
+
+[data-mode="live"] {
+  --gutter: max(12px, env(safe-area-inset-left), env(safe-area-inset-right), calc((100vw - 520px) / 2));
+  --small: 13px;
+
+  .app-only { display: none; }
+  body { height: 100dvh; font-size: 15px; box-shadow: none; }
+  .note, .section-note, .badge, .host-summary, .link, .quiet, .today, .plot h3, .crew-tokens li { font-size: var(--small); }
+
+  .beam { height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) var(--gutter) 0; }
+  .beam button { width: 44px; height: 44px; }
+  .pulse { font-size: var(--small); }
+
+  .view { position: relative; gap: 12px; padding: 12px var(--gutter) calc(12px + env(safe-area-inset-bottom)); }
+  #providers { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .hero { padding: 12px; }
+  .hero-name { font-size: 16px; white-space: normal; }
+  .hero-value b { font-size: 30px; }
+  .hero-spend, .hero-reset, .hero-doubt { font-size: var(--small); }
+
+  .provider, #harvest, #crew { padding: 10px 12px 12px; }
+  .provider-head .note { line-height: 1.3; white-space: normal; }
+  .window {
+    grid-template-columns: 60px auto 1fr auto;
+    grid-template-areas: "label wait at left" "trough trough trough trough";
+    gap: 5px 8px;
+    height: auto;
+    min-height: 44px;
+    margin: 0 -6px;
+    padding: 6px;
+  }
+  .window-label { grid-area: label; }
+  .window-wait { grid-area: wait; font-size: var(--small); }
+  .window-at { grid-area: at; font-size: var(--small); text-align: left; }
+  .window-left { grid-area: left; }
+  .window-left b { font-size: 16px; }
+  .trough { grid-area: trough; height: 12px; }
+
+  .section-head { min-height: 44px; }
+  .icon-button { width: 44px; height: 44px; }
+  .farm-button { height: 44px; padding: 0 14px; }
+
+  .plots { grid-template-columns: 1fr; gap: 12px; margin-top: 10px; }
+  .plot { display: grid; grid-template: auto auto 1fr / 112px 1fr; column-gap: 12px; }
+  .today b { font-size: 17px; }
+  .peak { border: 0; font-size: 12px; text-align: left; }
+  .bars { grid-area: 1 / 2 / span 3; }
+  .slot { height: 48px; padding: 0 2px; }
+  .day { font-size: 12px; }
+  table { font-size: 12px; }
+  th, td { height: 36px; padding-left: 5px; }
+  tr > th:first-child { padding-left: 0; white-space: normal; }
+
+  .crew-tokens { margin-top: 12px; padding-top: 8px; }
+  .crew-tokens p { flex-wrap: wrap; }
+  .crew-tokens .section-note { margin-left: 0; }
+  .crew-tokens ul { gap: 8px; margin-top: 8px; }
+  .crew-tokens li { height: 36px; padding: 0 10px; line-height: 36px; }
+
+  .host { margin-top: 8px; }
+  .host-head { height: 26px; }
+  .workers { flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .worker, .more { height: 40px; padding: 0 12px; }
+  .quiet { height: auto; }
+
+  .waiting-card { font-size: 15px; }
+  #tooltip { max-width: min(320px, calc(100vw - 16px)); padding: 8px 12px; font-size: 14px; }
+
+  @media (max-width: 429px) {
+    .hero { grid-template: "barrel text" auto "barrel value" auto / auto 1fr; row-gap: 4px; }
+    .hero-barrel { grid-area: barrel; }
+    .hero-text { grid-area: text; }
+    .hero-value { grid-area: value; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+    .provider-head > .badge { grid-area: 2 / 2 / auto / -1; justify-self: start; }
+    .provider-head > .note { grid-row: 3; }
+    .provider-head > .crop { grid-row: 1 / span 2; }
+  }
+}
+
+@media (pointer: coarse) {
+  /* iOS sends a tap as a click only to things that look clickable. */
+  [data-mode="live"] body { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 }

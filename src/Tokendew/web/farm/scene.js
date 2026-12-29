@@ -4,6 +4,7 @@
   const { C, Pix, makeCanvas, sky, drawSprite } = F;
   const HOUSE = { x: 58, y: 80 }, HUT = { x: 354, y: 86 }, SERVER = { x: 399, y: 94 };
   const GROWTH_TOKENS = [2e6, 25e6, 80e6];
+  const SIDES = { laptop: { x: 128, y: 132 }, vps: { x: 354, y: 132 } };
   const STRIKE_AT = { hoe: 480, axe: 460, pick: 440 };
 
   const litWindow = new Pix(10, 9).rect(0, 0, 10, 9, '#ffdf86').rect(0, 0, 10, 3, '#fff3bd').rect(5, 0, 1, 9, C.wood[2]).rect(0, 4, 10, 1, C.wood[2]).canvas();
@@ -106,7 +107,7 @@
       if (!this.crew) this.crew = new F.Crew(this.layers.solids);
       this.cropKey = '';
       if (this.state) this.plantCrops();
-      this.aimCamera(null, true);
+      this.aimCamera(this.isHalfView ? this.look || SIDES[this.side] : null, true);
     }
 
     setState(state, clock) {
@@ -115,6 +116,7 @@
       this.vpsUp = state.hosts?.vps?.ok !== false;
       this.nameVps(state.hosts?.vps?.name || 'vps');
       this.crew.sync(state.agents || [], clock);
+      this.chooseSide(state.agents || []);
       this.plantCrops();
     }
 
@@ -144,6 +146,19 @@
       });
     }
 
+    chooseSide(agents) {
+      const waiting = agents.filter(a => a.activity === 'waiting'), isFirst = !this.side;
+      if (!isFirst && !waiting.length) return;
+      const wanted = waiting.length ? waiting : agents.filter(a => !['idle', 'sleeping'].includes(a.activity));
+      this.side = wanted.filter(a => a.host === 'vps').length > wanted.length / 2 ? 'vps' : 'laptop';
+      if (isFirst && this.isHalfView) this.aimCamera(SIDES[this.side], true);
+    }
+
+    lookFrom(x, y) {
+      this.aimCamera({ x: x + this.vw / 2, y: y + this.vh / 2 }, true);
+      this.look = { x: this.camera.x + this.vw / 2, y: this.camera.y + this.vh / 2 };
+    }
+
     aimCamera(focus, snap = false) {
       const { CORE } = F, { world } = this;
       const target = focus || { x: CORE.w / 2, y: CORE.h / 2 };
@@ -158,6 +173,8 @@
 
     get resting() { return !this.crew.visible().some(m => m.busy || !['idle', 'sleeping'].includes(m.agent.activity)); }
 
+    get isHalfView() { return this.vw < F.CORE.w * 0.75; }
+
     get cropped() { return this.world.w > this.vw || this.world.h > this.vh; }
 
     step(dt, clock, night) {
@@ -170,7 +187,7 @@
       }
       if (this.cropped) {
         const waiting = this.crew.visible().filter(m => m.agent.activity === 'waiting');
-        const center = waiting.length ? { x: average(waiting, 'x'), y: average(waiting, 'y') } : this.pointer;
+        const center = this.look || (this.isHalfView ? SIDES[this.side] : waiting.length ? { x: average(waiting, 'x'), y: average(waiting, 'y') } : this.pointer);
         this.aimCamera(center);
       }
     }
@@ -588,9 +605,16 @@
       return [...signals, ...F.TANKS.map(t => [t.x - 17, t.y - 34, 34, 44]), ...(this.hudRects || []).map(([x, y, w, h]) => [x + view.x0, y + view.y0, w, h])];
     }
 
-    pick(px, py) {
+    memberAt(x, y, slack) {
+      const near = this.crew.visible().filter(m => Math.abs(m.x - x) <= m.wardrobe.widthOf(m.dir) / 2 + slack && y < m.y + 13 + slack
+        && y > m.y - m.wardrobe.heightOf(m.pose) - (m.agent.activity === 'waiting' ? 22 : 1) - slack);
+      const distance = m => Math.hypot(m.x - x, m.y - m.wardrobe.heightOf(m.pose) / 2 - y);
+      return near.sort((a, b) => slack ? distance(a) - distance(b) : b.y - a.y)[0];
+    }
+
+    pick(px, py, slack = 0) {
       const x = px + this.view.x0, y = py + this.view.y0;
-      const hit = this.crew.visible().filter(m => Math.abs(m.x - x) <= m.wardrobe.widthOf(m.dir) / 2 && y < m.y + 13 && y > m.y - m.wardrobe.heightOf(m.pose) - (m.agent.activity === 'waiting' ? 22 : 1)).sort((a, b) => b.y - a.y)[0];
+      const hit = this.memberAt(x, y, 0) || this.memberAt(x, y, slack);
       if (hit) return { kind: 'agent', id: hit.id, x: hit.x, y: hit.y - hit.wardrobe.heightOf(hit.pose) + 2 };
       const tank = F.TANKS.find(t => Math.abs(t.x - x) < 17 && y > t.y - 44 && y < t.y + 22);
       if (tank) return { kind: 'limit', id: tank.id, x: tank.x, y: tank.y - 40 };

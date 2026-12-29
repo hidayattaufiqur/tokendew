@@ -124,6 +124,18 @@ html, body {
 #card dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 #card dd.urgent { color: #a3243a; }
 
+#silence {
+  position: fixed;
+  left: 50%;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  translate: -50%;
+  background: var(--alarm);
+  white-space: nowrap;
+  pointer-events: none;
+}
+#silence.calm { background: var(--paper); }
+#silence[hidden] { display: none; }
+
 #roster, .quiet {
   position: fixed;
   width: 1px;
@@ -144,3 +156,28 @@ html, body {
 }
 
 .nudged .waiting:not(.none) { translate: 0 -2px; }
+
+[data-mode="live"] {
+  #scene { touch-action: pinch-zoom; -webkit-tap-highlight-color: transparent; }
+  #hud {
+    inset: max(9px, env(safe-area-inset-top)) max(9px, env(safe-area-inset-right)) auto max(9px, env(safe-area-inset-left));
+  }
+  #openPanel { min-height: 44px; }
+  #card { max-width: min(350px, calc(100vw - 32px)); }
+
+  .host > b { white-space: nowrap; }
+  .host > b > span { display: inline-block; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+
+  @media (orientation: portrait) and (max-width: 599px) {
+    #hud { display: grid; grid-template-columns: 1fr auto; justify-items: start; }
+    .hud-right { display: contents; }
+    #hosts { order: 1; grid-column: 1 / -1; }
+  }
+
+  @media (orientation: landscape) and (max-height: 480px) {
+    .counts i { display: none; }
+    .hud-right { position: absolute; right: 0; flex-direction: column-reverse; }
+    #hosts { flex-direction: column; align-items: flex-start; gap: 6px; }
+    #openPanel { justify-content: center; }
+  }
+}

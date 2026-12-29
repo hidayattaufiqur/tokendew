@@ -136,6 +136,29 @@ public class ParserTests
     public void Only_plain_user_at_host_is_accepted(string target, bool valid) => Assert.Equal(valid, Settings.IsValidVpsTarget(target));
 
     [Theory]
+    [InlineData("", true)]
+    [InlineData("https://pandabox.ts.net", true)]
+    [InlineData("https://pandabox.tail1234.ts.net:8446", true)]
+    [InlineData("https://pandabox.ts.net:65535", true)]
+    [InlineData("https://pandabox.ts.net:65536", false)]
+    [InlineData("https://pandabox.ts.net:0", false)]
+    [InlineData("http://pandabox.ts.net", false)]
+    [InlineData("https://ts.net", false)]
+    [InlineData("https://pandabox.ts.net.example.com", false)]
+    [InlineData("https://examplets.net", false)]
+    [InlineData("https://me@pandabox.ts.net", false)]
+    [InlineData("https://example.com/.ts.net", false)]
+    [InlineData("https://pandabox.ts.net/panel", false)]
+    [InlineData("https://pandabox.ts.net\n", false)]
+    public void Only_a_tailnet_address_is_accepted_for_the_phone_page(string address, bool valid)
+    {
+        Assert.Equal(valid, Settings.IsValidPhoneUrl(address));
+        if (valid && address != "") Assert.Equal(address, new Uri(address).GetLeftPart(UriPartial.Authority));
+        var message = WebMessage.Parse(System.Text.Json.JsonSerializer.Serialize(new { type = "setSettings", settings = new { phoneUrl = address } }), out _);
+        Assert.Equal(valid ? address : null, (message as WebMessage.SetSettings)?.Patch.PhoneUrl);
+    }
+
+    [Theory]
     [InlineData("""{"type":"ready"}""", typeof(WebMessage.Ready))]
     [InlineData("""{"type":"setSettings","settings":{"notifyAt":70,"hideTitles":true}}""", typeof(WebMessage.SetSettings))]
     [InlineData("""{"type":"setSettings","settings":{"notifyAt":"70"}}""", null)]

@@ -13,6 +13,7 @@ sealed class TrayApp : ApplicationContext
     readonly ReadingStore store = new();
     readonly CollectorSet collectors;
     readonly StatePump pump;
+    readonly PhoneSender phone;
     readonly NotifyIcon tray;
     readonly ToolStripMenuItem hideTitles, startWithWindows;
     readonly WebPane panelPane, farmPane;
@@ -45,6 +46,7 @@ sealed class TrayApp : ApplicationContext
 
         collectors = new(store, () => settings.VpsTarget);
         pump = new(store, () => settings.Visible(startsWithWindows), () => panelPane.IsShown || farmPane.IsShown, (state, json) => OnUi(() => Publish(state, json)));
+        phone = new(store, () => settings);
         panel.VisibleChanged += (_, _) => pump.PublishNow();
         gate.Listen(request => OnUi(() => Obey(request)));
         if (show is not null) OnUi(() => Obey(show));
@@ -192,6 +194,7 @@ sealed class TrayApp : ApplicationContext
         {
             tray.Visible = false;
             pump.Stop();
+            phone.Dispose();
             farm?.Remember();
             panel.Hide();
             farm?.Hide();

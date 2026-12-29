@@ -10,11 +10,13 @@ const ACTIVITY_ORDER = ["waiting", "error", "coding", "writing", "running", "thi
 const ACTIVITY_TEXT = { waiting: "needs you", error: "hit an error" };
 const VISIBLE_WORKERS = 4;
 const SSH_TARGET = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}@[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/;
+const PHONE_URL = /^https:\/\/([A-Za-z0-9][A-Za-z0-9-]{0,62}\.){1,4}ts\.net(:([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?$/;
 
 const byId = (id) => document.getElementById(id);
 const startedAt = Date.now();
 let state = null;
 let receivedAt = 0;
+let link = "open";
 let showTable = false;
 
 const now = () => Date.parse(state.now) + (Date.now() - receivedAt);
@@ -133,6 +135,7 @@ function freshness(provider) {
   if (provider.status === "unavailable") return { kind: "none", icon: "warn", text: "no data" };
   if (provider.status === "stale") return { kind: "stale", icon: "clock", text: withAge("stale") };
   if (provider.estimated) return { kind: "estimate", icon: null, text: age ? `≈ estimate · checked ${age}` : "≈ estimate" };
+  if (link !== "open") return { kind: "last", icon: null, text: withAge("last known") };
   return { kind: "live", icon: null, text: withAge("live") };
 }
 
@@ -293,15 +296,24 @@ function crewView() {
   ];
 }
 
+function pulseText(silence, isSilent) {
+  if (Bridge.isDemo) return "demo data";
+  if (link === "lost") return "no connection";
+  if (link === "connecting") return "updating…";
+  return isSilent ? `no update for ${durationText(silence)}` : clock.format(now());
+}
+
 function renderPulse() {
   const silence = Date.now() - receivedAt;
-  const isSilent = !Bridge.isDemo && silence > SILENT_HOST_AFTER;
-  byId("pulse").textContent = Bridge.isDemo ? "demo data" : isSilent ? `no update for ${durationText(silence)}` : clock.format(now());
+  const isSilent = link === "lost" || (Bridge.mode === "app" && silence > SILENT_HOST_AFTER);
+  byId("pulse").textContent = pulseText(silence, isSilent);
   byId("pulse").classList.toggle("silent", isSilent);
 }
 
 function renderWaiting() {
-  if (Date.now() - startedAt > SILENT_HOST_AFTER) {
+  if (Bridge.mode === "live") {
+    byId("waiting-text").textContent = link === "lost" ? "No connection to the server. Is Tailscale on?" : "Waiting for the first numbers.";
+  } else if (Date.now() - startedAt > SILENT_HOST_AFTER) {
     byId("waiting-text").textContent = "Still no numbers. Quit Tokendew from the tray and start it again.";
   }
 }
@@ -325,8 +337,41 @@ function showNotifyValue() {
   byId("notify-value").textContent = `${used}% used (${100 - used}% left)`;
 }
 
-let syncedVpsTarget = "";
-let savingVpsTarget = null;
+const changeSettings = (settings) => Bridge.send({ type: "setSettings", settings });
+
+function addressField(name, formId, messageId, isValid, hint) {
+  const input = byId(formId).elements[name];
+  const say = (text) => { byId(messageId).textContent = text; };
+  let synced = "";
+  let saving = null;
+
+  byId(formId).addEventListener("submit", (event) => {
+    event.preventDefault();
+    const address = input.value.trim();
+    const isAccepted = isValid(address);
+    input.setAttribute("aria-invalid", String(!isAccepted));
+    say(isAccepted ? "Saving…" : hint);
+    saving = isAccepted ? address : null;
+    if (isAccepted) changeSettings({ [name]: address });
+  });
+
+  return {
+    sync(address = "") {
+      if (input.value === synced) input.value = address;
+      synced = address;
+      if (saving !== address) return;
+      saving = null;
+      say("Saved.");
+    },
+    forget() {
+      saving = null;
+      say("");
+    },
+  };
+}
+
+const vpsTarget = addressField("vpsTarget", "settings-form", "vps-message", (address) => SSH_TARGET.test(address), "Use user@host, without a port.");
+const phoneUrl = addressField("phoneUrl", "phone-form", "phone-message", (address) => !address || PHONE_URL.test(address), "Use https://name.ts.net, with a port if needed and nothing after it.");
 
 function syncSettings() {
   const { settings } = state;
@@ -334,32 +379,17 @@ function syncSettings() {
   field("hideTitles").checked = settings.hideTitles;
   field("startWithWindows").checked = settings.startWithWindows;
   if (document.activeElement !== field("notifyAt")) field("notifyAt").value = settings.notifyAt;
-  if (field("vpsTarget").value === syncedVpsTarget) field("vpsTarget").value = settings.vpsTarget;
-  syncedVpsTarget = settings.vpsTarget;
-  if (savingVpsTarget === settings.vpsTarget) {
-    savingVpsTarget = null;
-    byId("vps-message").textContent = "Saved.";
-  }
+  vpsTarget.sync(settings.vpsTarget);
+  phoneUrl.sync(settings.phoneUrl);
   showNotifyValue();
-}
-
-const changeSettings = (settings) => Bridge.send({ type: "setSettings", settings });
-
-function saveVpsTarget() {
-  const target = field("vpsTarget").value.trim();
-  const isValid = SSH_TARGET.test(target);
-  field("vpsTarget").setAttribute("aria-invalid", String(!isValid));
-  byId("vps-message").textContent = isValid ? "Saving…" : "Use user@host, without a port.";
-  savingVpsTarget = isValid ? target : null;
-  if (isValid) changeSettings({ vpsTarget: target });
 }
 
 function showSettings(isOpen) {
   byId("settings").hidden = !isOpen;
   byId("limits").hidden = isOpen || !state;
   byId("waiting").hidden = isOpen || Boolean(state);
-  byId("vps-message").textContent = "";
-  savingVpsTarget = null;
+  vpsTarget.forget();
+  phoneUrl.forget();
   document.querySelector('nav [data-action="settings"]').setAttribute("aria-expanded", String(isOpen));
   hideTip();
 }
@@ -386,6 +416,7 @@ const actions = {
 const tooltip = byId("tooltip");
 
 let tipTarget = null;
+let isTouch = false;
 
 function hideTip() {
   tipTarget = null;
@@ -410,8 +441,15 @@ function onTipTarget(event) {
   else hideTip();
 }
 
-document.addEventListener("pointerover", onTipTarget);
-document.addEventListener("pointerleave", hideTip);
+function onTap(event) {
+  if (event.target.closest("[data-tip]") === tipTarget) hideTip();
+  else onTipTarget(event);
+}
+
+const byMouse = (listener) => (event) => event.pointerType !== "touch" && listener(event);
+document.addEventListener("pointerover", byMouse(onTipTarget));
+document.addEventListener("pointerleave", byMouse(hideTip));
+document.addEventListener("pointerdown", (event) => { isTouch = event.pointerType === "touch"; });
 document.addEventListener("focusin", (event) => event.target.matches(":focus-visible") && onTipTarget(event));
 document.addEventListener("focusout", hideTip);
 document.addEventListener("scroll", hideTip, true);
@@ -419,6 +457,7 @@ document.addEventListener("scroll", hideTip, true);
 document.addEventListener("click", (event) => {
   const button = event.target.closest("[data-action]");
   if (button) actions[button.dataset.action](button);
+  else if (isTouch) onTap(event);
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") actions.hide();
@@ -432,10 +471,6 @@ field("notifyAt").addEventListener("change", () => changeSettings({ notifyAt: Nu
 for (const name of ["hideTitles", "startWithWindows"]) {
   field(name).addEventListener("change", () => changeSettings({ [name]: field(name).checked }));
 }
-form.addEventListener("submit", (event) => {
-  event.preventDefault();
-  saveVpsTarget();
-});
 
 for (const node of document.querySelectorAll("[data-lettering]")) {
   node.replaceChildren(...lettering(node.textContent, Number(node.dataset.lettering)));
@@ -453,6 +488,11 @@ Bridge.subscribe((next) => {
   document.querySelector('[data-action="refresh"]').classList.remove("busy");
   if (isFirst) showSettings(false);
   syncSettings();
+  render();
+});
+Bridge.watchLink((next) => {
+  link = next;
+  if (link === "lost") document.querySelector('[data-action="refresh"]').classList.remove("busy");
   render();
 });
 setInterval(render, 10_000);

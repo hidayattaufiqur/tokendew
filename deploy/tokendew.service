@@ -1,0 +1,25 @@
+[Unit]
+Description=Tokendew phone page
+
+[Service]
+ExecStart=%h/tokendew-server/tokendew-server --port 8790 --data %h/.local/share/tokendew-server
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=15
+UMask=0077
+
+# The collector must read databases in /home and /var/lib, and user units often have no right to a private file system
+# view, so ProtectHome, ProtectSystem and PrivateTmp are left out. The .NET runtime needs MemoryDenyWriteExecute off.
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=default.target
