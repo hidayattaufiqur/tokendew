@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Tokendew/Tokendew.csproj" />
+  <Project Path="tests/Tokendew.Tests/Tokendew.Tests.csproj" />
+</Solution>

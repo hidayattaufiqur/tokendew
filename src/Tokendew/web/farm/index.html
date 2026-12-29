@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tokendew</title>
+<link rel="stylesheet" href="farm.css">
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+
+<header id="hud">
+  <div class="sign" id="clock">
+    <canvas id="skyIcon" width="15" height="15" aria-hidden="true"></canvas>
+    <div>
+      <strong id="time"></strong>
+      <span id="day"></span>
+    </div>
+  </div>
+  <div class="hud-right">
+    <div class="sign" id="hosts"></div>
+    <button class="sign" id="openPanel" type="button">Limits</button>
+  </div>
+</header>
+
+<section id="card" hidden>
+  <h2 id="cardName"></h2>
+  <p id="cardTitle"></p>
+  <dl id="cardFacts"></dl>
+</section>
+
+<nav id="roster" aria-label="Agents on the farm"><ul id="rosterList"></ul></nav>
+<p id="announcer" class="quiet" aria-live="polite"></p>
+
+<script src="../shared/bridge.js"></script>
+<script src="pixel.js"></script>
+<script src="palette.js"></script>
+<script src="font.js"></script>
+<script src="creatures.js"></script>
+<script src="props.js"></script>
+<script src="world.js"></script>
+<script src="agents.js"></script>
+<script src="sky.js"></script>
+<script src="life.js"></script>
+<script src="scene.js"></script>
+<script src="hud.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

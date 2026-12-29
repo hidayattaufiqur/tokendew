@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tokendew</title>
+  <link rel="stylesheet" href="../shared/theme.css">
+  <link rel="stylesheet" href="panel.css">
+  <script src="../shared/bridge.js" defer></script>
+  <script src="../shared/pixel.js" defer></script>
+  <script src="../shared/dom.js" defer></script>
+  <script src="panel.js" defer></script>
+</head>
+<body>
+  <header class="beam" data-drag>
+    <h1 data-lettering="3">Tokendew</h1>
+    <p id="pulse" class="pulse" role="status"></p>
+    <nav aria-label="Panel">
+      <button type="button" data-action="refresh" data-icon="refresh" aria-label="Refresh" data-tip="Refresh now"></button>
+      <button type="button" data-action="pin" data-icon="pin" aria-label="Keep panel open" aria-pressed="false" data-tip="Keep open"></button>
+      <button type="button" data-action="settings" data-icon="gear" aria-label="Settings" aria-expanded="false" data-tip="Settings"></button>
+      <button type="button" data-action="hide" data-icon="close" aria-label="Hide panel" data-tip="Hide (Esc)"></button>
+    </nav>
+  </header>
+
+  <main id="waiting" class="waiting">
+    <div class="pixel-box waiting-card">
+      <div id="waiting-sprite"></div>
+      <h2 data-lettering="2">Waking the farm</h2>
+      <p id="waiting-text" role="status">Waiting for the first numbers.</p>
+    </div>
+    <div class="patch" aria-hidden="true"></div>
+  </main>
+
+  <main id="limits" class="view" hidden>
+    <section id="hero" aria-label="Tightest limit"></section>
+    <section id="providers" aria-label="Limits per provider"></section>
+    <section id="harvest" class="pixel-box" aria-label="Tokens per provider"></section>
+    <section id="crew" class="pixel-box" aria-label="Agents working now"></section>
+  </main>
+
+  <main id="settings" class="view" hidden>
+    <form id="settings-form" class="pixel-box" novalidate>
+      <div class="section-head">
+        <h2 data-lettering="2">Settings</h2>
+        <button type="button" class="small-button" data-action="settings"><span data-icon="back"></span>Back</button>
+      </div>
+
+      <div class="field">
+        <label for="notify-at">Warn me when a limit is <output id="notify-value" for="notify-at"></output></label>
+        <input id="notify-at" name="notifyAt" type="range" min="50" max="100" step="5">
+      </div>
+
+      <label class="field switch">
+        <span>Hide task names<small>Shows only who is working, not on what.</small></span>
+        <input name="hideTitles" type="checkbox" role="switch">
+      </label>
+
+      <label class="field switch">
+        <span>Start with Windows<small>Opens quietly in the tray.</small></span>
+        <input name="startWithWindows" type="checkbox" role="switch">
+      </label>
+
+      <div class="field">
+        <label for="vps-target">VPS address<small>Written as user@host.</small></label>
+        <div class="input-row">
+          <input id="vps-target" name="vpsTarget" type="text" spellcheck="false" autocomplete="off" aria-describedby="vps-message">
+          <button type="submit" class="small-button">Save</button>
+        </div>
+        <p id="vps-message" class="field-message" role="status"></p>
+      </div>
+
+      <p class="sources">Numbers: Claude and Gemini from T3 Code's own limit check, Command Code from the VPS quota snapshot plus spend since. Everything is only read, never changed.</p>
+    </form>
+    <div class="patch" aria-hidden="true"></div>
+  </main>
+
+  <div id="tooltip" class="pixel-box" role="tooltip" hidden></div>
+</body>
+</html>

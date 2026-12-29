@@ -1,0 +1,66 @@
+:root {
+  color-scheme: light dark;
+
+  --wood: light-dark(#b98350, #33241a);
+  --wood-seam: light-dark(#9c6a3c, #281b13);
+  --wood-grain: light-dark(#c08c59, #3a2a1f);
+  --beam: light-dark(#6f4223, #4a2f1d);
+  --beam-light: light-dark(#8d5830, #60402a);
+  --beam-dark: light-dark(#4e2c15, #2f1d11);
+  --beam-ink: #fff1cf;
+
+  --paper: light-dark(#fbf0d3, #2c211b);
+  --paper-light: light-dark(#fffaea, #3d2e25);
+  --paper-shade: light-dark(#e8d5a6, #221812);
+  --paper-sunk: light-dark(#f1e1b8, #231a15);
+  --edge: light-dark(#5a3519, #100a06);
+  --hairline: light-dark(#d3bb85, #54422f);
+
+  --ink: light-dark(#352011, #f8ead0);
+  --ink-soft: light-dark(#664628, #cdb694);
+
+  --water: light-dark(#2b7cab, #55b4de);
+  --water-light: light-dark(#7cc3e4, #a5dcf5);
+  --trough: light-dark(#e9dbb4, #47372b);
+  --low: light-dark(#a85a05, #f0a93a);
+  --low-light: light-dark(#eeb04c, #fbd58a);
+  --low-paper: light-dark(#ffe3a3, #4a3413);
+  --critical: light-dark(#b2301c, #f2755f);
+  --critical-light: light-dark(#e88a75, #f9b3a4);
+  --critical-paper: light-dark(#fbd2bf, #4d211a);
+  --leaf: light-dark(#38761d, #86c95b);
+  --leaf-button: light-dark(#477c25, #3f7024);
+  --leaf-button-light: light-dark(#75ad45, #5d9338);
+  --leaf-button-dark: light-dark(#315a18, #294b16);
+
+  --claude: light-dark(#d9651a, #d9702c);
+  --gemini: light-dark(#6a45b8, #9b78e8);
+  --commandcode: light-dark(#1f6b3a, #3aa06a);
+
+  --focus: light-dark(#0b57a4, #ffd75e);
+  --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+.pixel-box {
+  background: var(--paper);
+  box-shadow:
+    0 -2px 0 var(--edge),
+    0 2px 0 var(--edge),
+    -2px 0 0 var(--edge),
+    2px 0 0 var(--edge),
+    inset 0 2px 0 var(--paper-light),
+    inset 0 -2px 0 var(--paper-shade);
+}
+
+.lettering {
+  display: inline-flex;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
