@@ -4,7 +4,7 @@ namespace Tokendew.App;
 
 sealed class PanelWindow : Form
 {
-    static readonly Size LogicalSize = new(400, 685);
+    static readonly Size LogicalSize = new(400, 765);
     const int LogicalMargin = 12, ToolWindow = 0x80, DropShadow = 0x20000;
     static readonly TimeSpan ReopenGuard = TimeSpan.FromMilliseconds(300);
 

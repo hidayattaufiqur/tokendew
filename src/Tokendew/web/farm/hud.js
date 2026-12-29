@@ -23,6 +23,8 @@
   const crewTokens = n => n === null ? 'unknown' : n ? `about ${compact(n)} tokens` : 'no tokens yet';
   const hostName = (state, id) => id === 'vps' ? state.hosts?.vps?.name || 'VPS' : 'laptop';
 
+  const timeAt = state => Date.parse(state.now) + (performance.now() - state.receivedAt);
+
   class Hud {
     constructor({ onFocusAgent, onBlurAgent }) {
       this.onFocusAgent = onFocusAgent;
@@ -72,6 +74,20 @@
         }
       }
       this.showRoster(state, agents);
+    }
+
+    showLoad(state) {
+      for (const row of byId('hosts').children) {
+        const load = window.Load.reading(state.hosts?.[row.dataset.host], timeAt(state)), cell = row.querySelector('.cpu');
+        const cpu = load && window.Load.parts(load)[0];
+        setText(cell, `cpu ${cpu ? window.Load.percentText(cpu.percent) : '–'}${cpu?.warning ? '!' : ''}`);
+        cell.classList.toggle('high', !!cpu?.warning);
+        const label = `CPU ${cpu ? window.Load.usedText(cpu) : 'no reading'}`;
+        if (cell.title !== label) {
+          cell.title = label;
+          cell.setAttribute('aria-label', label);
+        }
+      }
     }
 
     showRoster(state, agents) {
@@ -128,7 +144,7 @@
   }
 
   function hostRow(id) {
-    const row = document.createElement('div'), name = document.createElement('b'), counts = document.createElement('div');
+    const row = document.createElement('div'), name = document.createElement('b'), cpu = document.createElement('span'), counts = document.createElement('div');
     row.className = 'host';
     row.dataset.host = id;
     counts.className = 'counts';
@@ -140,12 +156,14 @@
       counts.append(cell);
     }
     name.append(document.createElement('span'));
-    row.append(name, counts);
+    cpu.className = 'cpu';
+    cpu.setAttribute('role', 'img');
+    row.append(name, cpu, counts);
     return row;
   }
 
   function describe({ kind, id }, state) {
-    const now = Date.parse(state.now) + (performance.now() - state.receivedAt);
+    const now = timeAt(state);
     if (kind === 'agent') {
       const agent = state.agents.find(a => a.id === id);
       if (!agent) return null;
@@ -176,6 +194,9 @@
     const host = state.hosts?.[id] || {}, mine = state.agents.filter(a => (a.host === 'vps') === (id === 'vps'));
     const facts = [['link', host.ok === false ? 'offline' : 'connected', host.ok === false], ['agents', String(mine.length)]];
     if (host.seenAt) facts.push(['seen', `${span(now - Date.parse(host.seenAt))} ago`]);
+    const load = window.Load.reading(host, now);
+    if (load) for (const part of window.Load.parts(load)) facts.push([part.name.toLowerCase(), window.Load.usedText(part), !!part.warning]);
+    else facts.push(['load', 'no reading']);
     if (id === 'vps' && state.crew) facts.push(['crew today', crewTokens(state.crew.tokens)]);
     const asleep = mine.filter(a => a.activity === 'sleeping').map(a => a.name);
     if (asleep.length) facts.push(['asleep', tally(asleep)]);

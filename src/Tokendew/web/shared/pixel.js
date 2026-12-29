@@ -194,5 +194,15 @@
     return svg(rows, (key) => colors[key], scale);
   }
 
-  window.Pixel = { lettering, icon, crop, barrel };
+  function chart(percents) {
+    const levels = 12;
+    const heights = percents.map((percent) => (percent === null ? 0 : Math.max(1, Math.round((percent / 100) * levels))));
+    const rows = Array.from({ length: levels }, (_, y) => heights.map((height) => (height >= levels - y ? "#" : ".")).join(""));
+    const root = svg(rows, () => "currentColor", 1);
+    root.setAttribute("preserveAspectRatio", "none");
+    root.setAttribute("class", "chart");
+    return root;
+  }
+
+  window.Pixel = { lettering, icon, crop, barrel, chart };
 })();

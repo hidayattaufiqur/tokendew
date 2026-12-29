@@ -26,6 +26,12 @@ sealed class LaptopInbox : BackgroundService
 
     public void Receive(ReadOnlySpan<byte> json) => Take(new(DateTimeOffset.UtcNow, LaptopReport.Parse(json)));
 
+    public void ReceiveLoad(ReadOnlySpan<byte> json)
+    {
+        var load = Load.Parse(json);
+        store.Update(r => r.WithLoad(Hosts.Laptop, load, DateTimeOffset.UtcNow));
+    }
+
     void Take(Delivery delivery)
     {
         latest = delivery;

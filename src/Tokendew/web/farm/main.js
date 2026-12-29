@@ -72,6 +72,7 @@
       hud.showClock(now.date, now.hour, now.season, now.weather);
     }
     hud.showSilence(silenceText(), link === 'connecting');
+    if (state) hud.showLoad(state);
     hud.nudge(!calm.matches && clock % 1200 >= 600);
     showCard();
   }

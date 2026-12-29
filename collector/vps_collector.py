@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import NamedTuple, Optional
 
 TICK_SECONDS = 2
-HEARTBEAT_SECONDS = 10
 RETRY_SECONDS = 30
 FORCED_REREAD_SECONDS = 120
 LOCKED_TICKS_BEFORE_FAILING = 5
@@ -32,6 +31,7 @@ RECENT_MESSAGES = 60
 HERMES_HOME = Path("/var/lib/hermes/.hermes")
 NINEROUTER_DB = Path("/var/lib/9router/data/db/data.sqlite")
 OPENCODE_DB = Path("~/.local/share/opencode/opencode.db").expanduser()
+PROC = Path("/proc")
 
 RUN_FAILURES = {"crashed", "timed_out", "spawn_failed", "gave_up"}
 QUOTA_WINDOWS = {"five_hour": "Session (5h)", "seven_day": "Weekly", "month": "Credits"}
@@ -494,14 +494,61 @@ def request_row(at, cost, tokens):
     return [round(at, 1), round(cost or 0, 6), int(tokens or 0)]
 
 
+def cpu_percent(before, after):
+    user, nice, system, idle, iowait, irq, softirq, steal = (new - old for old, new in zip(before, after))
+    working = (user, nice, system, irq, softirq, steal)
+    # The two resting counters of Linux may go back a little, the others only do after a reset.
+    busy, resting = sum(working), max(idle, 0) + max(iowait, 0)
+    if min(working) < 0 or busy + resting == 0:
+        return None
+    return round(100 * busy / (busy + resting), 1)
+
+
+def system_disk():
+    disk = os.statvfs("/")
+    used = (disk.f_blocks - disk.f_bfree) * disk.f_frsize
+    return [used, used + disk.f_bavail * disk.f_frsize]
+
+
+class LoadSource:
+    def __init__(self, proc, disk):
+        self.proc = proc
+        self.disk = disk
+        self.cpu_times = None
+        self.load = None
+
+    def poll(self):
+        before, self.cpu_times, self.load = self.cpu_times, None, None
+        try:
+            self.load = self.read(before)
+        except Exception:
+            self.cpu_times = None
+
+    def read(self, before):
+        cpu_lines = [line.split() for line in (self.proc / "stat").read_text().splitlines() if line.startswith("cpu")]
+        self.cpu_times = [int(field) for field in cpu_lines[0][1:9]]
+        memory = {name: int(rest.split()[0]) * 1024 for name, rest in
+                  (line.split(":") for line in (self.proc / "meminfo").read_text().splitlines())}
+        total, swap = memory["MemTotal"], memory["SwapTotal"]
+        return {
+            "cpu": cpu_percent(before, self.cpu_times) if before else None,
+            "cores": len(cpu_lines) - 1,
+            "memory": [total - min(memory["MemAvailable"], total), total],
+            "swap": [swap - memory["SwapFree"], swap] if swap else None,
+            "disk": self.disk(),
+            "uptimeSeconds": int(float((self.proc / "uptime").read_text().split()[0])),
+        }
+
+
 class Collector:
-    def __init__(self, hermes_home=HERMES_HOME, ninerouter_db=NINEROUTER_DB, opencode_db=OPENCODE_DB):
+    def __init__(self, hermes_home=HERMES_HOME, ninerouter_db=NINEROUTER_DB, opencode_db=OPENCODE_DB, proc=PROC, disk=system_disk):
         self.hermes_home = hermes_home
         self.kanban = KanbanSource(hermes_home / "kanban.db")
         self.hermes = {"default": HermesSource("default", hermes_home / "state.db", self.kanban)}
         self.opencode = OpenCodeSource(opencode_db)
         self.ninerouter = NineRouterSource(ninerouter_db)
         self.quota = QuotaSource(hermes_home / "cache" / "quota")
+        self.machine = LoadSource(proc, disk)
         self.last_sent = None
 
     def find_profiles(self):
@@ -522,20 +569,21 @@ class Collector:
         sources = [self.kanban, *self.hermes.values(), self.opencode, self.ninerouter, self.quota]
         for source in sources:
             source.poll(now)
+        self.machine.poll()
         self.tell_namesakes_apart()
         agents = [agent for source in sources for agent in source.poll_agents(now)]
-        failing = [source.name for source in sources if source.failing]
+        failing = [source.name for source in sources if source.failing] + ([] if self.machine.load else ["load"])
         crew = [source.crew_member(now) for source in self.hermes.values()]
         requests = sorted(request for source in sources for request in source.take_requests())
         state = (failing, agents, crew, self.quota.quota)
         if state == self.last_sent and not requests:
             return None
         self.last_sent = state
-        return {"type": "snapshot", "at": round(now, 1), "failing": failing, "agents": agents,
+        return {"type": "snapshot", "at": round(now, 1), "failing": failing, "load": self.machine.load, "agents": agents,
                 "crew": crew, "commandcode": {"quota": self.quota.quota, "requests": requests}}
 
     def heartbeat(self, now):
-        return {"type": "heartbeat", "at": round(now, 1), "failing": self.last_sent[0]}
+        return {"type": "heartbeat", "at": round(now, 1), "failing": self.last_sent[0], "load": self.machine.load}
 
 
 def emit(message):
@@ -548,15 +596,9 @@ def emit(message):
 
 def main():
     collector = Collector()
-    last_line_at = 0
     while True:
         now = time.time()
-        line = collector.tick(now)
-        if line is None and now - last_line_at >= HEARTBEAT_SECONDS:
-            line = collector.heartbeat(now)
-        if line:
-            emit(line)
-            last_line_at = now
+        emit(collector.tick(now) or collector.heartbeat(now))
         time.sleep(TICK_SECONDS)
 
 

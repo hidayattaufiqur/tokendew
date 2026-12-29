@@ -7,8 +7,10 @@ static class StateBuilder
     static readonly TimeSpan SleepersFrom = TimeSpan.FromDays(7);
     static readonly TimeSpan BusyLimit = TimeSpan.FromMinutes(30);
     static readonly TimeSpan FailureGrace = TimeSpan.FromSeconds(30);
+    static readonly TimeSpan LoadStaleAfter = TimeSpan.FromSeconds(15);
     const string LaptopNeverSeen = "The laptop has not reported yet";
     const int SleepersPerHarness = 3;
+    const int LoadSteps = 60, LoadStepSeconds = 10;
     public const int HistoryDays = 7;
 
     public static FarmState Build(Readings readings, VisibleSettings settings, DateTimeOffset now)
@@ -29,7 +31,8 @@ static class StateBuilder
             History(usage, commandCodeDays, commandCodeUntil, now),
             CrewToday(readings.Vps, now),
             Agents(readings, settings.HideTitles, now),
-            new(LaptopStatus(readings, now), VpsStatus(readings.Vps, settings.VpsTarget)),
+            new(LaptopStatus(readings, now) with { Load = LoadOf(readings, Hosts.Laptop, now) },
+                VpsStatus(readings.Vps, settings.VpsTarget) with { Load = LoadOf(readings, Hosts.Vps, now) }),
             settings);
     }
 
@@ -136,10 +139,21 @@ static class StateBuilder
     static HostStatus VpsStatus(VpsReading vps, string target) =>
         new(vps.Connected, vps.Note, vps.SeenAt, target.Contains('@') ? target[(target.IndexOf('@') + 1)..] : null);
 
+    static HostLoad? LoadOf(Readings readings, string host, DateTimeOffset now)
+    {
+        if (readings.Loads.GetValueOrDefault(host) is not [.., var (at, load)] samples || now - at > LoadStaleAfter) return null;
+        var averages = samples.Where(s => s.Load.Cpu is not null).GroupBy(s => StepOf(s.At))
+            .ToDictionary(g => g.Key, g => (double?)Math.Round(g.Average(s => s.Load.Cpu!.Value), 1));
+        return new(at, load.Cpu, load.Cores, load.Memory, load.Swap, load.Disk, load.UptimeSeconds,
+            [.. Enumerable.Range(1 - LoadSteps, LoadSteps).Select(i => averages.GetValueOrDefault(StepOf(at) + i))]);
+    }
+
+    static long StepOf(DateTimeOffset time) => time.ToUnixTimeSeconds() / LoadStepSeconds;
+
     static string Ago(TimeSpan age) => age.TotalMinutes < 120 ? $"{(int)age.TotalMinutes} min" : $"{(int)age.TotalHours} h";
 }
 
 static class Sources
 {
-    public const string Claude = "claude", Gemini = "gemini", Usage = "usage", T3Agents = "t3-agents", OpenCode = "opencode";
+    public const string Claude = "claude", Gemini = "gemini", Usage = "usage", T3Agents = "t3-agents", OpenCode = "opencode", Load = "load";
 }

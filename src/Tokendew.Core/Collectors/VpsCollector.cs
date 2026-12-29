@@ -13,7 +13,7 @@ interface IReaderLauncher
 sealed class VpsCollector(ReadingStore store, IReaderLauncher launcher, string scriptPath)
 {
     static readonly TimeSpan Silence = TimeSpan.FromSeconds(45), History = TimeSpan.FromDays(35);
-    static readonly string[] SourcesWithoutSpend = ["kanban", "quota"];
+    static readonly string[] SourcesWithoutSpend = ["kanban", "quota", "load"];
 
     readonly WakeSignal wake = new();
     readonly List<CommandCodeRequest> received = [];
@@ -124,13 +124,15 @@ sealed class VpsCollector(ReadingStore store, IReaderLauncher launcher, string s
             // A connection that opens without one of the spend sources lacks rows that the connection before it had.
             if (spendIsComplete) earlier = [];
             CommandCodeRequest[] requests = earlier.Count == 0 ? [.. received] : [.. earlier.Union(received)];
-            store.Update(r => r with
+            store.Update(r => WithLoad(r) with
             {
                 Vps = new(true, note, now, spendIsComplete ? now : r.Vps.SpendCompleteAt, snapshot.Agents, snapshot.Quota ?? r.Vps.Quota, requests) { Crew = snapshot.Crew },
             });
         }
         else if (receivedSnapshot)
-            store.Update(r => r with { Vps = r.Vps with { SeenAt = now, SpendCompleteAt = spendIsComplete ? now : r.Vps.SpendCompleteAt, Note = note } });
+            store.Update(r => WithLoad(r) with { Vps = r.Vps with { SeenAt = now, SpendCompleteAt = spendIsComplete ? now : r.Vps.SpendCompleteAt, Note = note } });
+
+        Readings WithLoad(Readings readings) => line.Load is { } load ? readings.WithLoad(Hosts.Vps, load, now) : readings;
     }
 
     static void Stop(Process reader)

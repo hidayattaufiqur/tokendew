@@ -356,9 +356,10 @@
 
     drawLeds(t) {
       const { g } = this, busy = this.crew.visible().filter(m => m.host === 'vps' && !['idle', 'sleeping'].includes(m.agent.activity)).length;
+      const blink = 700 - 6 * (this.state?.hosts?.vps?.load?.cpu ?? 0);
       F.LED_ROWS.forEach((row, r) => {
         for (let i = 0; i < 4; i++) {
-          const on = this.vpsUp && F.cell(Math.floor(t / (busy ? 180 : 700)) + i * 3, r, i) > (busy ? 0.4 : 0.55);
+          const on = this.vpsUp && F.cell(Math.floor(t / blink) + i * 3, r, i) > (busy ? 0.4 : 0.55);
           g.fillStyle = !this.vpsUp ? (r === 0 && i === 0 && Math.floor(t / 600) % 2 === 0 ? '#ff5a4a' : '#23274a') : on ? (i === 3 ? '#ffd23f' : '#6ff0b0') : '#2b6a5c';
           g.fillRect(SERVER.x - 15 + 11 + i * 2, SERVER.y - 39 + row, 1, 1);
         }

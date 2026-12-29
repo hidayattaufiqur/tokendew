@@ -28,6 +28,8 @@ function openPanel() {
     Bridge: { mode: "app", isDemo: false, watchLink: (callback) => callback("open"), send: (message) => sent.push(message), subscribe: (callback) => { receive = callback; } },
     setInterval() {}, Intl, console,
   });
+  context.window = context;
+  vm.runInContext(readFileSync(new URL("shared/load.js", web), "utf8"), context);
   vm.runInContext(readFileSync(new URL("panel/panel.js", web), "utf8"), context);
   const settings = { vpsTarget: "old@box", hideTitles: false, panelPinned: false, notifyAt: 80, startWithWindows: false };
   const push = (changes) => receive({ now: "2026-12-28T19:10:00.000Z", limits: [], history: [], agents: [], hosts: {}, settings: { ...settings, ...changes } });

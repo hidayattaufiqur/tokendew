@@ -17,7 +17,9 @@ record CrewMember(string Name, long? Tokens);
 
 record Crew(string Lead, string? Note, bool Estimated, long? Tokens, IReadOnlyList<CrewMember> Members);
 
-record HostStatus(bool Ok, string? Note, DateTimeOffset? SeenAt, string? Name);
+record HostLoad(DateTimeOffset At, double? Cpu, int Cores, Space Memory, Space? Swap, Space Disk, long UptimeSeconds, IReadOnlyList<double?> CpuHistory);
+
+record HostStatus(bool Ok, string? Note, DateTimeOffset? SeenAt, string? Name, HostLoad? Load = null);
 
 record HostStatuses(HostStatus Laptop, HostStatus Vps);
 

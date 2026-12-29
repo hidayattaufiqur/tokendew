@@ -49,14 +49,33 @@ flowchart LR
       "activity": "thinking" | "coding" | "running" | "reading" | "searching" | "writing" | "delegating"
                 | "waiting" | "error" | "idle" | "sleeping",
       "since": "ISO" | null, "lastActiveAt": "ISO" | null } ],
-  "hosts": { "laptop": { "ok": true, "note": null, "seenAt": "ISO" },
-             "vps":    { "ok": true, "note": null, "seenAt": "ISO", "name": "pandabox" } },
+  "hosts": { "laptop": { "ok": true, "note": null, "seenAt": "ISO", "load": null | { /* see Machine load */ } },
+             "vps":    { "ok": true, "note": null, "seenAt": "ISO", "name": "pandabox", "load": null | { } } },
   "settings": { "vpsTarget": "me@pandabox" | "", "hideTitles": false, "panelPinned": false,
                 "notifyAt": 80, "startWithWindows": false,
                 "phoneUrl": "https://pandabox.tailnet.ts.net:8446" | "" } }
 ```
 Activity meaning: `waiting` = needs the user (approval or question), `idle` = turn finished under 10 min
 ago, `sleeping` = quiet longer than that. The state is pushed on every change and at least every 5 s.
+
+## Machine load
+How busy each machine is, sampled every 2 s. The same shape for every host:
+```jsonc
+"load": { "at": "ISO",                                   // when the newest sample came in
+          "cpu": 23.4 | null,                            // percent of all cores since the sample before; null in the first one
+          "cores": 4,
+          "memory": { "used": 3634000000, "total": 8265000000 },    // bytes; used = what programs cannot get any more
+          "swap": { "used": 1500000000, "total": 2147000000 } | null, // null = the machine has none, or it is Windows
+          "disk": { "used": 91921690624, "total": 159356207104 },   // the system disk; total = what a user can fill, as df counts
+          "uptimeSeconds": 188168,
+          "cpuHistory": [ 12, null, 31 ] }               // always 60 numbers, oldest first: average percent per 10 s over the last
+                                                         // 10 minutes, null where nothing was measured
+```
+- `load` is null when the newest sample is older than 15 s or there never was one: never a frozen number that looks live.
+- Laptop: `GetSystemTimes`, `GlobalMemoryStatusEx`, `DriveInfo` of the Windows drive. Ordinary calls, no admin rights, no process list.
+- VPS: `/proc/stat`, `/proc/meminfo`, `/proc/uptime` and `statvfs("/")`, read by the collector. No process names or command lines.
+- Samples are kept in memory per host id (`Readings.Loads`), never on disk, and are not part of the laptop report: a new sample alone
+  never makes the big report go out.
 
 ## Web -> host
 `{type:"ready"}`, `{type:"openFarm"}`, `{type:"openPanel"}`, `{type:"hide"}`, `{type:"drag"}` (start window move),
@@ -69,19 +88,21 @@ The host serves `web/` at `https://tokendew.app.local/`. CSP: `default-src 'self
 ## VPS collector (stdout, one JSON object per line)
 The host runs the ordinary "ssh host python3 - < script" form:
 `C:\Windows\System32\OpenSSH\ssh.exe -T -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 <target> python3 -u -`,
-writes the script to stdin and closes stdin. No inline code, no exec. The script loops until stdout breaks; it writes at least
-every 10 s, so nothing is left on the VPS about 10 s after the connection ends.
+writes the script to stdin and closes stdin. No inline code, no exec. The script loops until stdout breaks; it writes a line
+every 2 s, so nothing is left on the VPS a few seconds after the connection ends.
 ```jsonc
 { "type":"snapshot", "at": 1798484565.1,
   "failing": [ "9router" ],   // sources unreadable right now, in EVERY line: a state, not an event. The others go on
   "agents":[ /* contract agents, host "vps", times in epoch seconds: since, lastActiveAt */ ],
+  "load": { "cpu": 23.4 | null, "cores": 4, "memory": [used, total], "swap": [used, total] | null, "disk": [used, total],
+            "uptimeSeconds": 188168 } | null,   // in EVERY line, bytes; null = not readable now, then "load" is in failing
   "crew": [ { "name": "Igris", "tokens": [ [bucketEpochSeconds, tokens], ... ] | null } ],   // default profile first, last 26 h in
                                                   // 15-minute buckets, whole totals in every snapshot; null = not readable now
   "commandcode": {
     "quota": { "generatedAt": 1798477213, "plan": "GOAT",          // null when the file is missing or not ok
                "windows": [ { "id": "five_hour"|"seven_day"|"month", "used": 0.07, "total": 14, "resetsAt": 1798488024 } ] },
     "requests": [ [epochSeconds, costUsd, tokens], ... ] } }  // first line: last 35 days; later lines: only new rows
-{ "type":"heartbeat", "at": ..., "failing": [] }   // every 10 s when nothing changed
+{ "type":"heartbeat", "at": ..., "failing": [], "load": { } }   // every 2 s when nothing else changed
 ```
 
 ## Honest unknowns
@@ -130,8 +151,11 @@ flowchart LR
   5 s and at least every 30 s, only while a phone page address is set in `settings.json` / the panel's settings (`phoneUrl`, default "").
 - **No report for 90 s** = laptop asleep: `hosts.laptop.ok` false with a note, its agents sleep, its limits keep their last
   reading and turn stale by age. Before the first report ever, the laptop part is unknown (null), never 0.
-- **Requests the server answers**: `GET /` (redirects to `panel/index.html`), the files of `web/`, `GET /api/events` (Server-Sent Events, each `data:` line is one state JSON as above,
-  first one at once, then on change and at least every 5 s), `POST /api/laptop`. Everything else is 404.
+- **Requests the server answers**: `GET /` (redirects to `panel/index.html`), the files of `web/`, `GET /api/events` (Server-Sent Events, gzip when the browser accepts it, each `data:` line is one state JSON as above,
+  first one at once, then on change and at least every 5 s), `POST /api/laptop`, `POST /api/laptop/load`. Everything else is 404.
+- **Laptop load**: the newest sample goes to `POST /api/laptop/load` every 2 s as a small JSON of its own (the fields of `load` without
+  `at` and `cpuHistory`; the server stamps the time and keeps the history), at most 4 KB, with the same header and checks as the report. The
+  server collects its own load through `vps_collector.py`. A load that cannot be delivered is dropped, never queued, and logged once.
 - **Safety**: Host must be localhost, 127.0.0.1 or end in `.ts.net` (stops DNS rebinding); `POST` needs `Content-Type: application/json` and the
   header `X-Tokendew: laptop` (other sites cannot send it without a CORS preflight, which is never granted) and a body of at most 4 MB, measured after unpacking (the laptop sends it with `Content-Encoding: gzip`); the page's CSP is also sent as a header.
 - **Bridge modes** (`Bridge.mode`): `app` inside WebView2, `live` when served over http(s), `demo` from a file. In `live` mode the pages only

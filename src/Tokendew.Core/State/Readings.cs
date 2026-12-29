@@ -50,6 +50,12 @@ record Readings
     public VpsReading Vps { get; init; } = VpsReading.Connecting;
     public LaptopLink? LaptopLink { get; init; }
     public ImmutableSortedDictionary<string, Failure> Failures { get; init; } = ImmutableSortedDictionary<string, Failure>.Empty;
+    public ImmutableDictionary<string, IReadOnlyList<LoadSample>> Loads { get; init; } = ImmutableDictionary<string, IReadOnlyList<LoadSample>>.Empty;
+
+    public Readings WithLoad(string host, Load load, DateTimeOffset at) => this with
+    {
+        Loads = Loads.SetItem(host, [.. Loads.GetValueOrDefault(host, []).Where(s => s.At > at - LoadSample.KeptFor), new(at, load)]),
+    };
 }
 
 sealed class ReadingStore

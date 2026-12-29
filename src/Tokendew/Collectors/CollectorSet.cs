@@ -11,6 +11,7 @@ sealed class CollectorSet : IDisposable
     readonly UsageSummaryCollector usage;
     readonly T3AgentsCollector agents;
     readonly OpenCodeCollector openCode;
+    readonly LaptopLoadCollector load;
     readonly VpsCollector vps;
     readonly List<FileSystemWatcher> watchers = [];
     readonly Task running;
@@ -22,12 +23,13 @@ sealed class CollectorSet : IDisposable
         usage = new(store);
         agents = new(store);
         openCode = new(store, AppPaths.OpenCodeDatabase);
+        load = new(store);
         vps = new(store, new SshLauncher(vpsTarget, job, AppPaths.Ssh), AppPaths.VpsCollector);
 
         Watch(AppPaths.T3Caches, claude.FileName, claude);
         Watch(AppPaths.T3Caches, gemini.FileName, gemini);
         Watch(AppPaths.T3UserData, UsageSummaryCollector.FileName, usage);
-        running = Task.WhenAll(claude.Run(stop.Token), gemini.Run(stop.Token), usage.Run(stop.Token), agents.Run(stop.Token), openCode.Run(stop.Token), vps.Run(stop.Token));
+        running = Task.WhenAll(claude.Run(stop.Token), gemini.Run(stop.Token), usage.Run(stop.Token), agents.Run(stop.Token), openCode.Run(stop.Token), load.Run(stop.Token), vps.Run(stop.Token));
     }
 
     void Watch(string folder, string file, PollingCollector collector)
@@ -47,7 +49,7 @@ sealed class CollectorSet : IDisposable
 
     public void Refresh()
     {
-        foreach (var collector in new PollingCollector[] { claude, gemini, usage, agents, openCode }) collector.Wake();
+        foreach (var collector in new PollingCollector[] { claude, gemini, usage, agents, openCode, load }) collector.Wake();
         vps.Wake();
     }
 

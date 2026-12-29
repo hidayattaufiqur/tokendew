@@ -5,6 +5,7 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const SILENT_HOST_AFTER = 30_000;
 const PROVIDERS = [["claude", "Claude"], ["gemini", "Gemini"], ["commandcode", "Command Code"]];
+const MACHINES = [["laptop", "Laptop", "laptop"], ["vps", "VPS", "server"]];
 const WORKING = new Set(["thinking", "coding", "running", "reading", "searching", "writing", "delegating"]);
 const ACTIVITY_ORDER = ["waiting", "error", "coding", "writing", "running", "thinking", "reading", "searching", "delegating"];
 const ACTIVITY_TEXT = { waiting: "needs you", error: "hit an error" };
@@ -26,6 +27,7 @@ const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD
 const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short" });
 const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+const clockSeconds = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const fullTime = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 const tokensText = (value) => (value == null ? "–" : compactNumber.format(value));
@@ -175,6 +177,49 @@ function providerCard(provider, tightest) {
       : el("p", { class: "note" }, "No limit windows reported."));
 }
 
+function machineTip(name, host, load) {
+  if (!load) return [name, noReadingText(host), lastSeenText(host)].join("\n");
+  return [
+    name,
+    ...Load.parts(load).map((part) => `${part.name} ${Load.usedText(part)}`),
+    load.swap && `Swap ${Load.percentText((load.swap.used / load.swap.total) * 100)} used, ${Load.amountText(load.swap)}`,
+    `Up ${durationText(load.uptimeSeconds * 1000)}`,
+    `Measured ${clockSeconds.format(Date.parse(load.at))}`,
+    "Chart: CPU over the last 10 min",
+  ].filter(Boolean).join("\n");
+}
+
+function noReadingText(host) {
+  return host?.ok ? "No reading right now" : `No reading. ${host?.note ?? "Offline"}`;
+}
+
+function loadCell({ id, name, percent, tone }, load) {
+  return el("span", { class: "load", "data-tone": tone },
+    el("span", { class: "load-name" }, name),
+    id === "cpu" ? Pixel.chart(load.cpuHistory) : el("span", { class: "gauge" }, el("span", { style: `width:${percent}%` })),
+    tone === "ok" ? null : Pixel.icon("warn", 1.25),
+    el("span", { class: "load-used" }, el("b", {}, Load.percentText(percent)), percent === null ? null : el("span", { class: "load-word" }, " used")));
+}
+
+function machineRow([hostId, name, icon]) {
+  const host = state.hosts[hostId];
+  const load = Load.reading(host, now());
+  const tip = machineTip(name, host, load);
+  return el("li", { class: "machine", "data-tip": tip, tabindex: "0", "aria-label": tip.replaceAll("\n", ", ") },
+    el("span", { class: "machine-name" }, Pixel.icon(icon, 1.5), el("b", {}, name)),
+    load ? Load.parts(load).map((part) => loadCell(part, load)) : el("span", { class: "no-reading" }, noReadingText(host)));
+}
+
+function machinesView() {
+  return [
+    el("div", { class: "section-head machine-heads" },
+      el("h2", {}, lettering("Machines", 2)),
+      el("span", { class: "section-note chart-note" }, "CPU chart: last 10 min"),
+      ["CPU used", "Memory used", "Disk used"].map((text) => el("span", { class: "section-note column-head" }, text))),
+    el("ul", {}, MACHINES.map(machineRow)),
+  ];
+}
+
 function dayDate(day) {
   return new Date(`${day}T12:00:00`);
 }
@@ -264,7 +309,9 @@ function hostSummary(agents) {
   ].filter(Boolean).join(", ");
 }
 
-function hostRow(hostId, name, icon) {
+const lastSeenText = (host) => (host?.seenAt ? `last seen ${agoText(host.seenAt)}` : "never seen");
+
+function hostRow([hostId, name, icon]) {
   const host = state.hosts[hostId];
   const agents = state.agents.filter((agent) => agent.host === hostId);
   const shown = agents.filter((agent) => ACTIVITY_ORDER.includes(agent.activity))
@@ -272,7 +319,6 @@ function hostRow(hostId, name, icon) {
   const hidden = shown.slice(VISIBLE_WORKERS);
   const resting = agents.length - shown.length;
   const link = host?.ok ? "linked" : "link down";
-  const lastSeen = host?.seenAt ? `last seen ${agoText(host.seenAt)}` : "never seen";
   const workers = shown.length
     ? el("ul", { class: "workers" }, shown.slice(0, VISIBLE_WORKERS).map(workerChip),
       hidden.length ? el("li", { class: "more", tabindex: "0", "data-tip": hidden.map((agent) => agent.name).join("\n") }, `+${hidden.length}`) : null)
@@ -282,7 +328,7 @@ function hostRow(hostId, name, icon) {
       Pixel.icon(icon, 1.5),
       el("b", {}, name),
       hostId === "vps" ? el("span", { class: "link" }, el("i", { class: "link-lamp" }), link) : null,
-      el("span", { class: "host-summary" }, host?.ok ? hostSummary(agents) : lastSeen)),
+      el("span", { class: "host-summary" }, host?.ok ? hostSummary(agents) : lastSeenText(host))),
     host?.ok ? workers : el("p", { class: "quiet" }, host?.note ?? "No connection."));
 }
 
@@ -291,8 +337,7 @@ function crewView() {
     el("div", { class: "section-head" },
       el("h2", {}, lettering("Working now", 2)),
       el("button", { type: "button", class: "farm-button", "data-action": "openFarm" }, Pixel.icon("barn", 1.5), "Open farm")),
-    hostRow("laptop", "Laptop", "laptop"),
-    hostRow("vps", "VPS", "server"),
+    ...MACHINES.map(hostRow),
   ];
 }
 
@@ -323,9 +368,10 @@ function render() {
   const tightest = tightestWindow();
   morphChildren(byId("hero"), [heroView(tightest)]);
   morphChildren(byId("providers"), state.limits.map((provider) => providerCard(provider, tightest)));
+  morphChildren(byId("machines"), machinesView());
   morphChildren(byId("harvest"), harvestView());
   morphChildren(byId("crew"), crewView());
-  if (tipTarget && !tipTarget.isConnected) hideTip();
+  refreshTip();
   renderPulse();
 }
 
@@ -430,9 +476,15 @@ function showTip(target) {
   const anchor = target.getBoundingClientRect();
   const { width, height } = tooltip.getBoundingClientRect();
   const left = Math.min(innerWidth - width - 8, Math.max(8, anchor.left + anchor.width / 2 - width / 2));
-  const fitsAbove = anchor.top - height - 8 > 0;
+  const top = anchor.top - height - 8 > 0 ? anchor.top - height - 6 : Math.min(anchor.bottom + 6, innerHeight - height - 8);
   tooltip.style.left = `${Math.round(left)}px`;
-  tooltip.style.top = `${Math.round(fitsAbove ? anchor.top - height - 6 : anchor.bottom + 6)}px`;
+  tooltip.style.top = `${Math.round(top)}px`;
+}
+
+function refreshTip() {
+  if (!tipTarget) return;
+  if (!tipTarget.isConnected || !tipTarget.dataset.tip) hideTip();
+  else if (tipTarget.dataset.tip !== tooltip.textContent) showTip(tipTarget);
 }
 
 function onTipTarget(event) {
@@ -495,5 +547,5 @@ Bridge.watchLink((next) => {
   if (link === "lost") document.querySelector('[data-action="refresh"]').classList.remove("busy");
   render();
 });
-setInterval(render, 10_000);
+setInterval(render, 5_000);
 Bridge.send({ type: "ready" });

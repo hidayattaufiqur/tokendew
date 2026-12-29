@@ -36,6 +36,7 @@ public sealed class PhoneServerTests : IAsyncLifetime
     public async Task DisposeAsync()
     {
         http.Dispose();
+        await server.StopAsync();
         await server.DisposeAsync();
         Directory.Delete(folder, recursive: true);
     }
@@ -57,6 +58,13 @@ public sealed class PhoneServerTests : IAsyncLifetime
         if (sender is not null) request.Headers.Add("X-Tokendew", sender);
         using var response = await http.SendAsync(request);
         return response.StatusCode;
+    }
+
+    static byte[] Packed(byte[] json)
+    {
+        using var packed = new MemoryStream();
+        using (var gzip = new GZipStream(packed, CompressionLevel.Fastest)) gzip.Write(json);
+        return packed.ToArray();
     }
 
     static async Task<JsonElement> NextState(StreamReader events)
@@ -148,16 +156,39 @@ public sealed class PhoneServerTests : IAsyncLifetime
     [Fact]
     public async Task A_packed_report_is_taken_and_its_limit_counts_the_unpacked_bytes()
     {
-        static byte[] Packed(byte[] json)
-        {
-            using var packed = new MemoryStream();
-            using (var gzip = new GZipStream(packed, CompressionLevel.Fastest)) gzip.Write(json);
-            return packed.ToArray();
-        }
         Assert.Equal(HttpStatusCode.NoContent, await Post(Packed(Report()), encoding: "gzip"));
         Assert.Equal(HttpStatusCode.BadRequest, await Post(Report(), encoding: "gzip"));
         byte[] tooLarge = [.. Report(), .. Enumerable.Repeat((byte)' ', 4 * 1024 * 1024)];
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await Post(Packed(tooLarge), encoding: "gzip"));
+    }
+
+    [Fact]
+    public async Task A_load_is_taken_with_the_checks_of_a_report_and_shown_although_the_laptop_never_reported()
+    {
+        const string path = "/api/laptop/load";
+        var load = LoadTests.Load(23.4).ToJson();
+        Assert.Equal(HttpStatusCode.Forbidden, await Post(load, sender: null, path: path));
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, await Post(load, type: "text/plain", path: path));
+        Assert.Equal(HttpStatusCode.BadRequest, await Post("{}"u8.ToArray(), path: path));
+        Assert.Empty(store.Current.Loads);
+        Assert.StartsWith("HTTP/1.1 404", await RawAnswer("GET /api/laptop/load HTTP/1.1"));
+
+        Assert.Equal(HttpStatusCode.NoContent, await Post(load, path: path));
+        using var events = new StreamReader(await http.GetStreamAsync(Url("/api/events")));
+        var laptop = (await NextState(events)).GetProperty("hosts").GetProperty("laptop");
+        Assert.False(laptop.GetProperty("ok").GetBoolean());
+        Assert.Equal(23.4, laptop.GetProperty("load").GetProperty("cpu").GetDouble());
+        Assert.InRange(laptop.GetProperty("load").GetProperty("at").GetDateTimeOffset(), DateTimeOffset.UtcNow.AddSeconds(-10), DateTimeOffset.UtcNow);
+    }
+
+    [Fact]
+    public async Task A_load_may_have_four_kilobytes_also_after_unpacking()
+    {
+        static byte[] Padded(int size) => [.. LoadTests.Load(1).ToJson(), .. Enumerable.Repeat((byte)' ', size - LoadTests.Load(1).ToJson().Length)];
+        Assert.Equal(HttpStatusCode.NoContent, await Post(Padded(4096), path: "/api/laptop/load"));
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await Post(Padded(4097), path: "/api/laptop/load"));
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, await Post(Packed(Padded(4097)), path: "/api/laptop/load", encoding: "gzip"));
+        Assert.Single(store.Current.Loads[Hosts.Laptop]);
     }
 
     [Fact]
@@ -179,6 +210,16 @@ public sealed class PhoneServerTests : IAsyncLifetime
         var stopping = Stopwatch.StartNew();
         await server.StopAsync();
         Assert.True(stopping.Elapsed < TimeSpan.FromSeconds(3), $"Stopping took {stopping.Elapsed}");
+    }
+
+    [Fact]
+    public async Task The_stream_is_packed_and_still_arrives_at_once()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, Url("/api/events")) { Headers = { AcceptEncoding = { new("gzip") } } };
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        Assert.Equal(["gzip"], response.Content.Headers.ContentEncoding);
+        using var events = new StreamReader(new GZipStream(await response.Content.ReadAsStreamAsync(), CompressionMode.Decompress));
+        Assert.Equal("state", (await NextState(events)).GetProperty("type").GetString());
     }
 
     [Fact]

@@ -70,7 +70,7 @@ public class ParserTests
     public void A_vps_snapshot_is_read_defensively()
     {
         var line = """
-            {"type":"snapshot","at":1798484565.1,"failing":["quota"],"agents":[{"id":"vps:hermes","host":"laptop","harness":"new","name":"Hermes","title":"See /home/me/secret.txt","model":"x/y","activity":"dancing","since":1798484500,"lastActiveAt":null}],
+            {"type":"snapshot","at":1798484565.1,"failing":["quota"],"load":{"cpu":23.4,"cores":4,"memory":[3634,8265],"swap":[1500,2147],"disk":[91,159],"uptimeSeconds":188168},"agents":[{"id":"vps:hermes","host":"laptop","harness":"new","name":"Hermes","title":"See /home/me/secret.txt","model":"x/y","activity":"dancing","since":1798484500,"lastActiveAt":null}],
              "crew":[{"name":"Igris","tokens":[[1798484400,1200],[1798485300,30]]},{"name":"Atlas","tokens":null}],
              "commandcode":{"quota":{"generatedAt":1798477213,"plan":"GOAT","windows":[{"id":"five_hour","used":0.07,"total":14,"resetsAt":1798488024},{"id":"month","used":1,"total":null,"resetsAt":null}]},"requests":[[1798484500.5,0.25,1200]]}}
             """;
@@ -81,10 +81,14 @@ public class ParserTests
         Assert.Null(snapshot.Quota.Windows[1].Total);
         Assert.Equal(0.25, Assert.Single(snapshot.Requests).CostUsd);
         Assert.Equal(["quota"], snapshot.Failing);
+        Assert.Equal(new Load(23.4, 4, new(3634, 8265), new(1500, 2147), new(91, 159), 188168), snapshot.Load);
         Assert.Equal(("Igris", 1230L), (snapshot.Crew[0].Name, snapshot.Crew[0].Tokens!.Sum(b => b.Tokens)));
         Assert.Null(snapshot.Crew[1].Tokens);
-        Assert.Equal(["9router"], Assert.IsType<VpsLine.Heartbeat>(VpsLine.Parse("""{"type":"heartbeat","at":1,"failing":["9router"]}""")).Failing);
-        Assert.ThrowsAny<System.Text.Json.JsonException>(() => VpsLine.Parse("""{"type":"other","failing":[]}"""));
+        Assert.Equal(["9router"], Assert.IsType<VpsLine.Heartbeat>(VpsLine.Parse("""{"type":"heartbeat","at":1,"failing":["9router"],"load":null}""")).Failing);
+        Assert.Equal(new Load(null, 1, new(1, 2), null, new(3, 4), 5),
+            VpsLine.Parse("""{"type":"heartbeat","at":1,"failing":[],"load":{"cpu":null,"cores":1,"memory":[1,2],"swap":null,"disk":[3,4],"uptimeSeconds":5}}""").Load);
+        Assert.ThrowsAny<System.Text.Json.JsonException>(() => VpsLine.Parse("""{"type":"other","failing":[],"load":null}"""));
+        Assert.ThrowsAny<System.Text.Json.JsonException>(() => VpsLine.Parse("""{"type":"heartbeat","at":1,"failing":[],"load":{"cpu":1,"cores":1,"memory":[9,8],"swap":null,"disk":[3,4],"uptimeSeconds":5}}"""));
     }
 
     [Theory]

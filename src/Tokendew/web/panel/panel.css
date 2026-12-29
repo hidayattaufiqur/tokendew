@@ -117,10 +117,27 @@ button, input { font: inherit; color: inherit; }
 [data-tone="low"] .water { background: linear-gradient(var(--low-light) 0 3px, var(--low) 3px); }
 [data-tone="critical"] .water { background: linear-gradient(var(--critical-light) 0 3px, var(--critical) 3px); }
 
-#harvest, #crew { padding: 5px 9px 6px; }
+#machines, #harvest, #crew { padding: 5px 9px 6px; }
 .section-head { display: flex; align-items: center; gap: 8px; min-height: 22px; }
 .section-note { font-size: 11px; color: var(--ink-soft); }
 .section-head button { margin-left: auto; }
+
+.machine, .section-head.machine-heads { display: grid; grid-template-columns: 78px minmax(0, 1fr) 80px 80px; align-items: center; column-gap: 10px; }
+.machine { height: 21px; margin: 0 -4px; padding: 0 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.machine-name { display: flex; align-items: center; gap: 6px; }
+.load { display: flex; align-items: center; gap: 4px; min-width: 0; height: 18px; margin: 0 -3px; padding: 0 3px; }
+.load[data-tone="high"] { background: var(--low-paper); box-shadow: inset 0 0 0 1px var(--low); }
+.load[data-tone="critical"] { background: var(--critical-paper); box-shadow: inset 0 0 0 1px var(--critical); }
+.load-name, .load-word, .chart-note { display: none; }
+.load-used { min-width: 32px; text-align: right; }
+.load-used b { font-size: 13px; }
+.chart, .gauge { --used: var(--ink-soft); flex: 1; min-width: 0; height: 12px; }
+.chart { color: var(--used); background: var(--trough); }
+.gauge { background: var(--hairline); mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px); }
+.gauge span { display: block; height: 100%; background: var(--used); }
+[data-tone="high"] > :is(.chart, .gauge) { --used: var(--low); }
+[data-tone="critical"] > :is(.chart, .gauge) { --used: var(--critical); }
+.no-reading { grid-column: 2 / -1; font-size: 11px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; }
 
 .icon-button { display: grid; place-items: center; width: 24px; height: 22px; padding: 0; border: 0; background: var(--paper-sunk); box-shadow: inset 0 0 0 1px var(--hairline); }
 .icon-button:hover { background: var(--trough); }
@@ -246,7 +263,7 @@ input[type="range"]::-webkit-slider-thumb {
   .hero-value b { font-size: 30px; }
   .hero-spend, .hero-reset, .hero-doubt { font-size: var(--small); }
 
-  .provider, #harvest, #crew { padding: 10px 12px 12px; }
+  .provider, #machines, #harvest, #crew { padding: 10px 12px 12px; }
   .provider-head .note { line-height: 1.3; white-space: normal; }
   .window {
     grid-template-columns: 60px auto 1fr auto;
@@ -265,6 +282,21 @@ input[type="range"]::-webkit-slider-thumb {
   .trough { grid-area: trough; height: 12px; }
 
   .section-head { min-height: 44px; }
+  .section-head.machine-heads { display: flex; min-height: 24px; }
+  .column-head { display: none; }
+  .chart-note { display: inline; }
+  #machines ul { display: grid; gap: 6px; margin-top: 2px; }
+  .machine { grid-template: auto 1fr / 1.5fr 1fr 1fr; gap: 0 12px; height: 88px; margin: 0; padding: 0; }
+  .machine:has(.no-reading) { height: 44px; }
+  .machine-name { grid-column: 1 / -1; }
+  .load { position: relative; flex-direction: column; align-items: stretch; align-self: stretch; gap: 0; height: auto; margin: 0 -5px; padding: 1px 5px 5px; }
+  .load > svg:not(.chart) { position: absolute; top: 5px; right: 5px; }
+  .load-name { display: block; font-size: var(--small); color: var(--ink-soft); }
+  .load-word { display: inline; }
+  .load-used { order: 1; text-align: left; }
+  .load-used b { font-size: 16px; }
+  .chart, .gauge { order: 2; flex: 0 0 22px; width: 100%; margin-top: 2px; }
+  .no-reading { grid-column: 1 / -1; align-self: start; font-size: var(--small); white-space: normal; }
   .icon-button { width: 44px; height: 44px; }
   .farm-button { height: 44px; padding: 0 14px; }
 
@@ -293,6 +325,11 @@ input[type="range"]::-webkit-slider-thumb {
 
   .waiting-card { font-size: 15px; }
   #tooltip { max-width: min(320px, calc(100vw - 16px)); padding: 8px 12px; font-size: 14px; }
+
+  @media (max-width: 359px) {
+    .load-used { font-size: var(--small); }
+    .load-used b { font-size: 14px; }
+  }
 
   @media (max-width: 429px) {
     .hero { grid-template: "barrel text" auto "barrel value" auto / auto 1fr; row-gap: 4px; }

@@ -3,7 +3,7 @@
 See how much of your AI subscriptions is left, and watch your agents work on a cosy pixel-art farm.
 
 Tokendew is a small Windows tray app for people who run coding agents all day. **Limits** shows what is left of Claude, Gemini
-and Command Code and when each window resets. **Farm** is a live 8-bit scene where every running agent is a creature.
+and Command Code, when each window resets, and how busy your PC and your server are. **Farm** is a live 8-bit scene where every running agent is a creature.
 
 ![The farm: every agent is a creature](docs/images/farm-day.png)
 
@@ -46,8 +46,8 @@ It was built for one person's setup. The server paths are at the top of
 - It reads no password, token or key, and no message text. Task titles are shown, with paths, addresses and secrets cut out; the
   tray menu can hide them.
 - It only reads. On the server it runs one Python script over ssh, which installs nothing and ends with the connection.
-- Nothing is sent to anybody, unless you set up the optional [phone page](deploy/README.md): then your limits, usage and agents,
-  without task titles, go to your own server over your tailnet.
+- Nothing is sent to anybody, unless you set up the optional [phone page](deploy/README.md): then your limits, usage, agents
+  (without task titles) and how busy the PC is (CPU, memory, disk, uptime) go to your own server over your tailnet.
 
 ## Build and run
 
@@ -66,7 +66,7 @@ Tests:
 ```powershell
 dotnet test
 python -m unittest discover collector
-node --test tests/panel-settings.test.mjs tests/bridge.test.mjs
+node --test tests/panel-settings.test.mjs tests/bridge.test.mjs tests/machine-load.test.mjs
 ```
 
 Data shapes and safety rules are in [docs/CONTRACT.md](docs/CONTRACT.md), the characters in [docs/CAST.md](docs/CAST.md).

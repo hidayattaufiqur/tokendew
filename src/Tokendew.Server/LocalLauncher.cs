@@ -4,7 +4,7 @@ using Tokendew.Collectors;
 
 namespace Tokendew.Server;
 
-// The script writes at least every 10 s and ends when nobody reads, so it also ends when this server is killed.
+// The script writes every 2 s and ends when nobody reads, so it also ends when this server is killed.
 sealed class LocalLauncher : IReaderLauncher
 {
     public Process? Launch(out string problem)

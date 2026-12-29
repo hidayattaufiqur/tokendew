@@ -69,7 +69,7 @@ public sealed class CollectorTests : IDisposable
     public async Task An_odd_line_from_the_vps_is_reported_and_the_next_try_still_comes(string request)
     {
         using var job = new KillOnCloseJob();
-        var collector = Vps(job, $$$"""{"type":"snapshot","at":1,"failing":[],"agents":[],"crew":[],"commandcode":{"quota":null,"requests":[{{{request}}}]}}""");
+        var collector = Vps(job, $$$"""{"type":"snapshot","at":1,"failing":[],"load":null,"agents":[],"crew":[],"commandcode":{"quota":null,"requests":[{{{request}}}]}}""");
         var running = collector.Run(stop.Token);
         await Until(() => store.Current.Vps.Note == "The VPS collector sent something unexpected");
         Assert.False(store.Current.Vps.Connected);
@@ -83,7 +83,7 @@ public sealed class CollectorTests : IDisposable
     public async Task The_script_goes_to_a_plain_remote_python_over_standard_input()
     {
         using var job = new KillOnCloseJob();
-        var running = Vps(job, """{"type":"snapshot","at":1,"failing":[],"agents":[],"crew":[],"commandcode":{"quota":null,"requests":[]}}""").Run(stop.Token);
+        var running = Vps(job, """{"type":"snapshot","at":1,"failing":[],"load":null,"agents":[],"crew":[],"commandcode":{"quota":null,"requests":[]}}""").Run(stop.Token);
         await Until(() => store.Current.Vps.SeenAt is not null);
         stop.Cancel();
         await running;
@@ -110,6 +110,66 @@ public sealed class CollectorTests : IDisposable
         collector.Apply(new VpsLine.Heartbeat([]));
         Assert.Null(store.Current.Vps.Note);
     }
+
+    [Fact]
+    public void An_unreadable_vps_load_is_named_and_leaves_the_spend_complete()
+    {
+        using var job = new KillOnCloseJob();
+        var collector = Vps(job, "");
+        var before = DateTimeOffset.UtcNow;
+        collector.Apply(Snapshot([]) with { Load = LoadTests.Load(10) });
+        collector.Apply(new VpsLine.Heartbeat([]) { Load = LoadTests.Load(20) });
+        collector.Apply(new VpsLine.Heartbeat(["load"]));
+        Assert.Equal("Not readable on the VPS: load", store.Current.Vps.Note);
+        Assert.True(store.Current.Vps.SpendIsComplete);
+        Assert.Equal([10.0, 20.0], store.Current.Loads[Hosts.Vps].Select(s => s.Load.Cpu));
+        Assert.InRange(store.Current.Loads[Hosts.Vps][0].At, before, DateTimeOffset.UtcNow);
+    }
+
+    [Fact]
+    public async Task The_laptop_load_comes_from_windows()
+    {
+        var running = new LaptopLoadCollector(store).Run(stop.Token);
+        await Until(() => store.Current.Loads.GetValueOrDefault(Hosts.Laptop)?.Count == 2);
+        stop.Cancel();
+        await running;
+        var loads = store.Current.Loads[Hosts.Laptop].Select(s => s.Load.Checked()).ToList();
+        Assert.Null(loads[0].Cpu);
+        Assert.NotNull(loads[1].Cpu);
+        Assert.Equal(Environment.ProcessorCount, loads[1].Cores);
+        Assert.Equal(new DriveInfo(Environment.SystemDirectory).TotalSize, loads[1].Disk.Total);
+        GC.Collect();
+        var memory = GC.GetGCMemoryInfo();
+        Assert.InRange(loads[1].Memory.Total, memory.TotalAvailableMemoryBytes, long.MaxValue);
+        Assert.InRange(loads[1].Memory.Used, memory.MemoryLoadBytes - loads[1].Memory.Total / 10, memory.MemoryLoadBytes + loads[1].Memory.Total / 10);
+        Assert.InRange(loads[1].UptimeSeconds, Environment.TickCount64 / 1000 - 60, Environment.TickCount64 / 1000);
+    }
+
+    [Fact]
+    public async Task Asking_for_a_refresh_right_after_a_sample_measures_nothing()
+    {
+        var times = new Queue<CpuTimes>([new(0, 0, 0, 0), new(15, 0, 1, 0), new(2000, 500, 1000, 0)]);
+        var collector = new LaptopLoadCollector(store, times.Dequeue);
+        var running = collector.Run(stop.Token);
+        await Until(() => times.Count == 2);
+        collector.Wake();
+        await Until(() => times.Count == 0);
+        await Until(() => store.Current.Loads[Hosts.Laptop].Count > 1);
+        stop.Cancel();
+        await running;
+        Assert.Equal([null, 50.0], store.Current.Loads[Hosts.Laptop].Select(s => s.Load.Cpu));
+    }
+
+    [Theory]
+    [InlineData(2000, 60, 80, 20, 40.0)]
+    [InlineData(2000, 0, 80, 20, 100.0)]
+    [InlineData(2000, 101, 80, 20, 0.0)]
+    [InlineData(2000, 0, 0, 0, null)]
+    [InlineData(2000, -1, 80, 20, null)]
+    [InlineData(2000, -60, -80, -20, null)]
+    [InlineData(10_001, 60, 80, 20, null)]
+    public void Windows_counts_idle_time_as_kernel_time(long gap, long idle, long kernel, long user, double? percent) =>
+        Assert.Equal(percent, new CpuTimes(5000 + gap, 1000 + idle, 1000 + kernel, 1000 + user).PercentSince(new(5000, 1000, 1000, 1000)));
 
     [Fact]
     public void Reconnecting_while_a_spend_source_fails_keeps_its_history_without_counting_it_twice()

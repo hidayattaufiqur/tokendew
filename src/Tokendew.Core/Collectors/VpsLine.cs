@@ -10,15 +10,18 @@ abstract record VpsLine(IReadOnlyList<string> Failing)
 
     const int MaxAgents = 100;
 
+    public Load? Load { get; init; }
+
     public static VpsLine Parse(string line)
     {
         using var document = JsonDocument.Parse(line);
         var root = document.RootElement;
         string[] failing = [.. root.GetProperty("failing").EnumerateArray().Select(s => Short(s.GetString()!))];
+        var load = root.GetProperty("load") is { ValueKind: JsonValueKind.Object } values ? ReadLoad(values) : null;
         return root.GetProperty("type").GetString() switch
         {
-            "snapshot" => ReadSnapshot(root, failing),
-            "heartbeat" => new Heartbeat(failing),
+            "snapshot" => ReadSnapshot(root, failing) with { Load = load },
+            "heartbeat" => new Heartbeat(failing) { Load = load },
             var other => throw new JsonException($"Unknown line type '{Short(other ?? "")}'"),
         };
     }
@@ -32,6 +35,13 @@ abstract record VpsLine(IReadOnlyList<string> Failing)
             commandCode.GetProperty("quota") is { ValueKind: JsonValueKind.Object } quota ? ReadQuota(quota) : null,
             [.. commandCode.GetProperty("requests").EnumerateArray().Select(r => new CommandCodeRequest(Epoch(r[0])!.Value, r[1].GetDouble(), r[2].GetInt64()))]);
     }
+
+    static Load ReadLoad(JsonElement load) => new Load(
+        load.GetProperty("cpu") is { ValueKind: JsonValueKind.Number } cpu ? cpu.GetDouble() : null, load.GetProperty("cores").GetInt32(),
+        ReadSpace(load.GetProperty("memory")), load.GetProperty("swap") is { ValueKind: JsonValueKind.Array } swap ? ReadSpace(swap) : null,
+        ReadSpace(load.GetProperty("disk")), load.GetProperty("uptimeSeconds").GetInt64()).Checked();
+
+    static Space ReadSpace(JsonElement space) => new(space[0].GetInt64(), space[1].GetInt64());
 
     static Agent ReadAgent(JsonElement agent)
     {

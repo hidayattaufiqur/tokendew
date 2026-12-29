@@ -64,10 +64,13 @@ html, body {
 
 #hosts { gap: 16px; }
 #hosts:empty { display: none; }
-.host { display: grid; gap: 1px; }
+.host { display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 1px 8px; }
 .host > b { font-size: 12px; color: #6b4a52; }
+.cpu { min-width: 8ch; font-size: 12px; text-align: right; }
+.cpu.high { min-width: 9ch; color: #a3243a; }
+.host.lost .cpu { display: none; }
 .host.lost > b::after { content: " offline"; color: #a3243a; }
-.counts { display: flex; gap: 10px; white-space: nowrap; }
+.counts { grid-column: 1 / -1; display: flex; gap: 10px; white-space: nowrap; }
 .counts b { font-weight: 700; }
 .counts i { margin-left: 5px; font-style: normal; font-weight: 400; font-size: 12px; }
 .counts span::before {
@@ -153,6 +156,7 @@ html, body {
   .sign { padding: 4px 8px; gap: 8px; }
   #hosts { gap: 12px; }
   .counts { gap: 7px; }
+  [data-mode="app"] .cpu { display: none; }
 }
 
 .nudged .waiting:not(.none) { translate: 0 -2px; }
@@ -173,6 +177,8 @@ html, body {
     .hud-right { display: contents; }
     #hosts { order: 1; grid-column: 1 / -1; }
   }
+
+  @media (max-width: 359px) { .host > b > span { max-width: 10ch; } }
 
   @media (orientation: landscape) and (max-height: 480px) {
     .counts i { display: none; }

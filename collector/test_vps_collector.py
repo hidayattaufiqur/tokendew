@@ -116,6 +116,25 @@ class Quota(unittest.TestCase):
         self.assertIsNone(vc.parse_quota({}))
 
 
+class CpuPercent(unittest.TestCase):
+    BEFORE = [1000, 100, 1000, 9000, 500, 10, 20, 30]
+
+    def percent(self, *changes):
+        return vc.cpu_percent(self.BEFORE, [old + change for old, change in zip(self.BEFORE, changes)])
+
+    def test_everything_but_idle_and_iowait_is_work(self):
+        self.assertEqual(30.0, self.percent(10, 5, 5, 60, 10, 2, 3, 5))
+        self.assertEqual(33.3, self.percent(1, 0, 0, 2, 0, 0, 0, 0))
+        self.assertEqual(0.0, self.percent(0, 0, 0, 100, 100, 0, 0, 0))
+
+    def test_counters_that_go_backwards_never_give_an_impossible_percentage(self):
+        self.assertEqual(100.0, self.percent(10, 0, 0, 0, -5, 0, 0, 0))
+        self.assertEqual(10.0, self.percent(10, 0, 0, 90, -50, 0, 0, 0))
+        self.assertIsNone(self.percent(-10, 0, 30, 90, 0, 0, 0, 0))
+        self.assertIsNone(vc.cpu_percent(self.BEFORE, [1] * 8))
+        self.assertIsNone(self.percent(*[0] * 8))
+
+
 class FakeVps(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -144,7 +163,54 @@ class FakeVps(unittest.TestCase):
             CREATE TABLE session_v2 (id TEXT, title TEXT, model TEXT, time_created INTEGER, time_updated INTEGER);
             CREATE TABLE session_message (id TEXT, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER,
                 data TEXT)""")
-        self.collector = vc.Collector(self.hermes_home, self.root / "9router.sqlite", self.root / "opencode.db")
+        self.proc = self.root / "proc"
+        self.proc.mkdir()
+        self.set_cpu(100, 900)
+        self.set_memory(swap_total=2048)
+        (self.proc / "uptime").write_text("188168.42 700000.10\n")
+        self.collector = vc.Collector(self.hermes_home, self.root / "9router.sqlite", self.root / "opencode.db",
+                                      self.proc, lambda: [91, 159])
+
+    def set_cpu(self, user, idle):
+        (self.proc / "stat").write_text(f"cpu  {user} 0 0 {idle} 0 0 0 0 7 0\ncpu0 1 0 0 1 0 0 0 0 0 0\ncpu1 1 0 0 1 0 0 0 0 0 0\n"
+                                        "intr 5 0\nctxt 9\n")
+
+    def set_memory(self, swap_total):
+        (self.proc / "meminfo").write_text(f"MemTotal:   8000 kB\nMemFree:   100 kB\nMemAvailable:   5000 kB\nHugePages_Total:   0\n"
+                                           f"SwapTotal:   {swap_total} kB\nSwapFree:   {swap_total // 2} kB\n")
+
+    def test_the_load_is_in_every_line_and_alone_makes_no_snapshot(self):
+        first = self.collector.tick(NOW)
+        self.assertEqual({"cpu": None, "cores": 2, "memory": [3000 * 1024, 8000 * 1024], "swap": [1024 * 1024, 2048 * 1024],
+                          "disk": [91, 159], "uptimeSeconds": 188168}, first["load"])
+        self.set_cpu(150, 1050)
+        self.set_memory(swap_total=0)
+        self.assertIsNone(self.collector.tick(NOW + 2))
+        load = self.collector.heartbeat(NOW + 2)["load"]
+        self.assertEqual((25.0, None), (load["cpu"], load["swap"]))
+
+    def test_an_unreadable_load_is_null_and_named_while_the_others_go_on(self):
+        self.collector.tick(NOW)
+        healthy = (self.proc / "meminfo").read_text()
+        (self.proc / "meminfo").write_text("nonsense\n")
+        self.add_requests(NOW)
+        line = self.collector.tick(NOW + 2)
+        self.assertEqual((None, ["quota", "load"], 1), (line["load"], line["failing"], len(line["commandcode"]["requests"])))
+        self.assertIsNone(self.collector.tick(NOW + 4))
+        self.assertEqual((None, ["quota", "load"]), tuple(self.collector.heartbeat(NOW + 4)[key] for key in ("load", "failing")))
+        (self.proc / "meminfo").write_text(healthy)
+        self.set_cpu(200, 1000)
+        line = self.collector.tick(NOW + 6)
+        self.assertEqual((None, ["quota"]), (line["load"]["cpu"], line["failing"]))
+        self.set_cpu(300, 1000)
+        self.collector.tick(NOW + 8)
+        self.assertEqual(100.0, self.collector.heartbeat(NOW + 8)["load"]["cpu"])
+
+    def test_the_system_disk_counts_as_df_does(self):
+        disk = mock.Mock(f_blocks=100, f_bfree=40, f_bavail=30, f_frsize=4096)
+        with mock.patch.object(os, "statvfs", create=True, return_value=disk) as statvfs:
+            self.assertEqual([60 * 4096, 90 * 4096], vc.system_disk())
+        statvfs.assert_called_once_with("/")
 
     def write(self, path, script, *rows):
         with closing(sqlite3.connect(path)) as db:
@@ -434,7 +500,7 @@ class FakeVps(unittest.TestCase):
 class Script(unittest.TestCase):
     def test_the_script_runs_from_stdin_and_ends_when_stdout_breaks(self):
         source = Path(vc.__file__).read_text(encoding="utf-8")
-        faster = source.replace("TICK_SECONDS = 2", "TICK_SECONDS = 0.05").replace("HEARTBEAT_SECONDS = 10", "HEARTBEAT_SECONDS = 0")
+        faster = source.replace("TICK_SECONDS = 2", "TICK_SECONDS = 0.05")
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)
         script = subprocess.Popen([sys.executable, "-u", "-"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -442,8 +508,7 @@ class Script(unittest.TestCase):
         self.addCleanup(script.kill)
         script.stdin.write(faster.encode())
         script.stdin.close()
-        self.assertEqual("snapshot", json.loads(script.stdout.readline())["type"])
-        self.assertEqual("heartbeat", json.loads(script.stdout.readline())["type"])
+        self.assertEqual(["snapshot", "heartbeat", "heartbeat"], [json.loads(script.stdout.readline())["type"] for _ in range(3)])
         script.stdout.close()
         self.assertEqual(0, script.wait(timeout=10))
 
