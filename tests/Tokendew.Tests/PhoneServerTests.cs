@@ -49,7 +49,7 @@ public sealed class PhoneServerTests : IAsyncLifetime
 
     string Url(string path) => Assert.Single(server.Urls) + path;
 
-    static byte[] Report() => LaptopReport.From(LaptopReportTests.Laptop(), 70, true).ToJson();
+    static byte[] Report(bool hideTitles = true) => LaptopReport.From(LaptopReportTests.Laptop(), 70, hideTitles).ToJson();
 
     async Task<HttpStatusCode> Post(byte[] body, string? sender = "laptop", string type = "application/json", string path = "/api/laptop", string? encoding = null)
     {
@@ -236,10 +236,11 @@ public sealed class PhoneServerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_last_report_survives_a_restart_without_titles()
+    public async Task Titles_reach_the_page_but_never_the_disk_and_the_report_survives_a_restart()
     {
-        var body = Encoding.UTF8.GetString(Report()).Replace("\"title\":null", $"\"title\":\"{LaptopReportTests.SecretTitle}\"");
-        Assert.Equal(HttpStatusCode.NoContent, await Post(Encoding.UTF8.GetBytes(body)));
+        Assert.Equal(HttpStatusCode.NoContent, await Post(Report(hideTitles: false)));
+        using (var live = new StreamReader(await http.GetStreamAsync(Url("/api/events"))))
+            Assert.Contains((await NextState(live)).GetProperty("agents").EnumerateArray(), a => a.GetProperty("title").GetString() == LaptopReportTests.SecretTitle);
         await server.StopAsync();
         await server.DisposeAsync();
         Assert.DoesNotContain("Invoice", File.ReadAllText(Assert.Single(Directory.GetFiles(folder))));

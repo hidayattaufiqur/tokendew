@@ -43,11 +43,11 @@ It was built for one person's setup. The server paths are at the top of
 
 ## Privacy
 
-- It reads no password, token or key, and no message text. Task titles are shown, with paths, addresses and secrets cut out; the
-  tray menu can hide them.
+- It reads no password, token or key, and no message text. Task titles are shown with anything that looks like a
+  password or key cut out; the tray menu can hide them, here and on the phone page.
 - It only reads. On the server it runs one Python script over ssh, which installs nothing and ends with the connection.
 - Nothing is sent to anybody, unless you set up the optional [phone page](deploy/README.md): then your limits, usage, agents
-  (without task titles) and how busy the PC is (CPU, memory, disk, uptime) go to your own server over your tailnet.
+  with their task titles (kept in memory there, never on disk) and how busy the PC is (CPU, memory, disk, uptime) go to your own server over your tailnet.
 
 ## Build and run
 

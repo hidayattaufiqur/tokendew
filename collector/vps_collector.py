@@ -58,13 +58,10 @@ WORD_ACTIVITY = [
     ({"edit"}, "coding"),
 ]
 
-# Folder names may hold spaces, so an absolute path ends at its file extension or, without one, at the end of the title.
-PRIVATE_IN_TITLES = [
-    re.compile(r"\S+@\S+\.\S+"),
+SECRETS_IN_TITLES = [
     re.compile(r"\w*(?:pass|pwd|pw|secret|token|key)\w*\s*[=:]\s*\S+"
                r"|\b(?:A[KS]IA[A-Z0-9]|AIza|eyJ|gh[a-z]_|github_pat_|glpat-|xox[a-z]-|sk-)[\w.-]+", re.IGNORECASE),
-    re.compile(r"(?:\b[A-Za-z]:[\\/]|\\\\|(?<![^\s\"'(])~?/[^\s/]+/)(?:.*\.[A-Za-z]\w{0,7}\b(?!.*[\\/])|.*)"),
-    re.compile(r"\S*(?:\\|/[^\s/]+/)\S*"),
+    re.compile(r"(?<=://)[^\s/@]+(?=@)|(?<=[?&]sig=)[^\s&]+|(?<=[?&]code=)[^\s&]+", re.IGNORECASE),
 ]
 
 
@@ -133,8 +130,8 @@ def clean_title(title):
     if not title:
         return None
     title = title[:MAX_RAW_TITLE]
-    for private in PRIVATE_IN_TITLES:
-        title = private.sub("\u2026", title)
+    for secret in SECRETS_IN_TITLES:
+        title = secret.sub("\u2026", title)
     title = " ".join(title.split())
     return title if len(title) <= 80 else title[:79] + "\u2026"
 

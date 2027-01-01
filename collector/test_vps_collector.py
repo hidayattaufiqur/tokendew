@@ -74,14 +74,13 @@ class ActivityMapping(unittest.TestCase):
 
 
 class Titles(unittest.TestCase):
-    def test_paths_and_addresses_are_removed(self):
+    def test_only_secrets_are_removed(self):
         expected = {
-            "Mail a.b@corp.com and/or n/a": "Mail \u2026 and/or n/a",
-            "Edit /etc/nixos/x.nix today": "Edit \u2026 today",
-            "Look in ~/a/b": "Look in \u2026",
-            r"Read C:\Program Files\Client Corp\secret plan.docx now": "Read \u2026 now",
-            r"Open \\server\Client Corp\plan": "Open \u2026",
-            "Fix src/Tokendew/App/WebPane.cs today": "Fix \u2026 today",
+            "Mail a.b@corp.com and/or n/a": "Mail a.b@corp.com and/or n/a",
+            "Edit /etc/nixos/x.nix today": "Edit /etc/nixos/x.nix today",
+            r"Read C:\Program Files\Client Corp\plan.docx now": r"Read C:\Program Files\Client Corp\plan.docx now",
+            "Open https://me:Hunter2@box/a?sig=ab%2F1&x=1": "Open https://\u2026@box/a?sig=\u2026&x=1",
+            "Call https://fn.site/api?code=abc==": "Call https://fn.site/api?code=\u2026",
             "Rotate AKIAIOSFODNN7EXAMPLE now": "Rotate \u2026 now",
             "Login pw=Hunter2!x fails": "Login \u2026 fails",
         }

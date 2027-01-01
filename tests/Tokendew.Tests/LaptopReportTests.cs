@@ -24,34 +24,30 @@ public class LaptopReportTests
         Failures = new Readings().Failures.Add(Sources.Usage, new("Broken", Now)),
     };
 
-    static LaptopReport Report() => LaptopReport.From(Laptop(), 70, true);
+    static LaptopReport Report(bool hideTitles = false) => LaptopReport.From(Laptop(), 70, hideTitles);
 
     static FarmState Seen(DateTimeOffset now, DateTimeOffset reportedAt) =>
         StateBuilder.Build(LaptopReport.Parse(Report().ToJson()).ApplyTo(new() { Vps = new(true, null, now, now, [], null, []) }, reportedAt), Visible, now);
 
     [Fact]
-    public void A_report_builds_the_state_of_the_laptop_without_the_titles()
+    public void A_report_builds_the_state_of_the_laptop_with_its_titles()
     {
         var report = LaptopReport.Parse(Report().ToJson());
-        Assert.Equal(("Asia/Jakarta", 70, true), (report.TimeZone, report.NotifyAt, report.HideTitles));
+        Assert.Equal(("Asia/Jakarta", 70, false), (report.TimeZone, report.NotifyAt, report.HideTitles));
 
         var onLaptop = StateBuilder.Build(Laptop(), Visible, Now);
         var onServer = StateBuilder.Build(report.ApplyTo(new(), Now), Visible, Now);
-        var withoutTitles = onLaptop with { Agents = [.. onLaptop.Agents.Select(a => a with { Title = null })] };
-        Assert.Equal(StateJson.Serialize(withoutTitles), StateJson.Serialize(onServer));
-        Assert.Equal(5, onServer.Agents.Count);
+        Assert.Equal(StateJson.Serialize(onLaptop), StateJson.Serialize(onServer));
+        Assert.Equal(5, onServer.Agents.Count(a => a.Title == SecretTitle));
         Assert.Equal(1000, onServer.History[^1].Claude);
     }
 
     [Fact]
-    public void No_title_leaves_the_laptop_and_none_is_taken_in()
+    public void No_title_leaves_the_laptop_when_they_are_hidden()
     {
-        var json = Encoding.UTF8.GetString(Report().ToJson());
+        var json = Encoding.UTF8.GetString(Report(hideTitles: true).ToJson());
         Assert.DoesNotContain("Invoice", json);
         Assert.Equal(5, json.Split("\"title\":null").Length - 1);
-
-        var report = LaptopReport.Parse(Encoding.UTF8.GetBytes(json.Replace("\"title\":null", $"\"title\":\"{SecretTitle}\"")));
-        Assert.All(report.T3!.Agents.Concat(report.OpenCode!.Sessions.Select(s => s.Reading)), r => Assert.Null(r.Agent.Title));
     }
 
     [Fact]
@@ -96,6 +92,9 @@ public class LaptopReportTests
         ReplaceAt(root, path, value);
         Assert.ThrowsAny<JsonException>(() => LaptopReport.Parse(Encoding.UTF8.GetBytes(root.ToJsonString())));
     }
+
+    [Fact]
+    public void An_endless_title_rejects_the_whole_report() => One_invalid_part_rejects_the_whole_report("t3.agents.0.agent.title", $"\"{new string('x', 301)}\"");
 
     [Theory]
     [InlineData("null")]

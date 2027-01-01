@@ -65,7 +65,7 @@ sealed class LaptopInbox : BackgroundService
         if (latest is not { } delivery || delivery == saved) return;
         try
         {
-            AtomicFile.Write(path, JsonSerializer.Serialize(delivery, LaptopReport.Json));
+            AtomicFile.Write(path, JsonSerializer.Serialize(delivery with { Report = delivery.Report.WithoutTitles() }, LaptopReport.Json));
             saved = delivery;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Log.Error("The laptop report was not saved", error); }

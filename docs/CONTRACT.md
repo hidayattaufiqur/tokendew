@@ -18,7 +18,7 @@ flowchart LR
 - Never read a credential: no `~/.secrets`, no `auth.json`, `.env`, `.credentials.json`, `*.key`, no
   `apiKey`/`token`/`value`/`credential` column, no 9router `apiKeys` / `providerConnections.data` /
   `usageHistory.apiKey`, no `usageDaily` (its keys embed an API key).
-- Never emit message text, prompts, command lines, file paths or e-mail addresses. Titles only.
+- Never emit message text, prompts or command lines. Titles only, as written, minus anything that looks like a password or key.
 - All databases are opened read-only (`mode=ro`), never `immutable=1`. No writes, no installs, no service changes on the VPS.
 - No made-up numbers: unknown is `null` plus a `note`, and an estimate says `estimated: true`.
 - Plain, honest binary: no packer, single-file bundle, obfuscation, self-extraction, hidden PowerShell,
@@ -147,7 +147,8 @@ flowchart LR
 - **The server collects the VPS part itself** (same script, run as a local child process), so Hermes and Command Code stay live while
   the laptop sleeps. The laptop part is the last report, kept on disk so a restart does not lose it.
 - **Laptop report**: Claude and Gemini limits, daily usage, laptop agents and laptop OpenCode requests, plus `timeZone` (IANA name), `notifyAt` and `hideTitles`.
-  **Task titles of the laptop are never in it** (always null): they can name clients. Sent when something changed, at most every
+  Task titles are in it unless `hideTitles` is on (then null). **The server never writes them to disk**: they can name clients, so
+  after a server restart they come back with the next report. Sent when something changed, at most every
   5 s and at least every 30 s, only while a phone page address is set in `settings.json` / the panel's settings (`phoneUrl`, default "").
 - **No report for 90 s** = laptop asleep: `hosts.laptop.ok` false with a note, its agents sleep, its limits keep their last
   reading and turn stale by age. Before the first report ever, the laptop part is unknown (null), never 0.

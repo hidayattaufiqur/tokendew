@@ -38,7 +38,7 @@ public sealed class PhoneSenderTests : IDisposable
     Task At(int seconds) => sender.SendIfDue(Start.AddSeconds(seconds));
 
     [Fact]
-    public async Task The_report_goes_out_as_the_contract_says_and_without_titles()
+    public async Task The_report_goes_out_as_the_contract_says()
     {
         await At(0);
         var (request, type, body) = Assert.Single(page.Received);
@@ -47,8 +47,7 @@ public sealed class PhoneSenderTests : IDisposable
         Assert.Equal(["gzip"], request.Content!.Headers.ContentEncoding);
         using var report = new MemoryStream();
         using (var gzip = new GZipStream(new MemoryStream(body), CompressionMode.Decompress)) gzip.CopyTo(report);
-        Assert.DoesNotContain("Invoice", System.Text.Encoding.UTF8.GetString(report.ToArray()));
-        Assert.Equal(3, LaptopReport.Parse(report.ToArray()).T3!.Agents.Count);
+        Assert.Equal(3, LaptopReport.Parse(report.ToArray()).T3!.Agents.Count(a => a.Agent.Title == LaptopReportTests.SecretTitle));
     }
 
     [Fact]

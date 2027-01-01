@@ -27,11 +27,15 @@ partial record LaptopReport(
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) },
     };
 
-    public static LaptopReport From(Readings readings, int notifyAt, bool hideTitles) => new LaptopReport(
-        IanaName(FarmCalendar.Zone), notifyAt, hideTitles, readings.Claude, readings.Gemini,
-        readings.Usage is { } usage ? new(usage.Since, usage.Until, [.. usage.Days.Select(d => new ReportedUsageDay(d.Key.Day, d.Key.Provider, d.Value.Tokens, d.Value.CostUsd, d.Value.Requests))]) : null,
-        readings.T3 is { } t3 ? new(t3.Agents, [.. t3.OpenCodeSessions], t3.WriterAlive) : null,
-        readings.OpenCode, readings.Failures).WithoutTitles();
+    public static LaptopReport From(Readings readings, int notifyAt, bool hideTitles)
+    {
+        var report = new LaptopReport(
+            IanaName(FarmCalendar.Zone), notifyAt, hideTitles, readings.Claude, readings.Gemini,
+            readings.Usage is { } usage ? new(usage.Since, usage.Until, [.. usage.Days.Select(d => new ReportedUsageDay(d.Key.Day, d.Key.Provider, d.Value.Tokens, d.Value.CostUsd, d.Value.Requests))]) : null,
+            readings.T3 is { } t3 ? new(t3.Agents, [.. t3.OpenCodeSessions], t3.WriterAlive) : null,
+            readings.OpenCode, readings.Failures);
+        return hideTitles ? report.WithoutTitles() : report;
+    }
 
     public static LaptopReport Parse(ReadOnlySpan<byte> json) =>
         (JsonSerializer.Deserialize<LaptopReport>(json, Json) ?? throw new JsonException("The report is empty")).Checked();
@@ -57,10 +61,10 @@ partial record LaptopReport(
         if (T3 is not null) Require(T3.Agents.All(IsAgent) && T3.OpenCodeSessions.All(IsName), "t3");
         if (OpenCode is not null) Require(OpenCode.Sessions.All(s => s is not null && IsText(s.RootId) && IsAgent(s.Reading)) && OpenCode.Requests.All(IsRequest), "openCode");
         Require(Failures.All(f => IsName(f.Key) && f.Value is not null && IsText(f.Value.Note)), "failures");
-        return WithoutTitles();
+        return this;
     }
 
-    LaptopReport WithoutTitles() => this with
+    public LaptopReport WithoutTitles() => this with
     {
         T3 = T3 is null ? null : T3 with { Agents = [.. T3.Agents.Select(WithoutTitle)] },
         OpenCode = OpenCode is null ? null : OpenCode with { Sessions = [.. OpenCode.Sessions.Select(s => s with { Reading = WithoutTitle(s.Reading) })] },
@@ -81,7 +85,7 @@ partial record LaptopReport(
 
     static bool IsRequest(CommandCodeRequest request) => request is not null && IsAmount(request.Tokens) && IsAmount(request.CostUsd);
 
-    static bool IsAgent(AgentReading reading) => reading?.Agent is { Host: Hosts.Laptop } agent && IsName(agent.Id) && IsText(agent.Name) && IsText(agent.Model)
+    static bool IsAgent(AgentReading reading) => reading?.Agent is { Host: Hosts.Laptop } agent && IsName(agent.Id) && IsText(agent.Name) && IsText(agent.Title) && IsText(agent.Model)
         && Harness.All.Contains(agent.Harness) && Activity.All.Contains(agent.Activity);
 
     static bool IsName(string? text) => text is { Length: > 0 and <= MaxText };

@@ -70,7 +70,7 @@ public class ParserTests
     public void A_vps_snapshot_is_read_defensively()
     {
         var line = """
-            {"type":"snapshot","at":1798484565.1,"failing":["quota"],"load":{"cpu":23.4,"cores":4,"memory":[3634,8265],"swap":[1500,2147],"disk":[91,159],"uptimeSeconds":188168},"agents":[{"id":"vps:hermes","host":"laptop","harness":"new","name":"Hermes","title":"See /home/me/secret.txt","model":"x/y","activity":"dancing","since":1798484500,"lastActiveAt":null}],
+            {"type":"snapshot","at":1798484565.1,"failing":["quota"],"load":{"cpu":23.4,"cores":4,"memory":[3634,8265],"swap":[1500,2147],"disk":[91,159],"uptimeSeconds":188168},"agents":[{"id":"vps:hermes","host":"laptop","harness":"new","name":"Hermes","title":"See sk-abc123","model":"x/y","activity":"dancing","since":1798484500,"lastActiveAt":null}],
              "crew":[{"name":"Igris","tokens":[[1798484400,1200],[1798485300,30]]},{"name":"Atlas","tokens":null}],
              "commandcode":{"quota":{"generatedAt":1798477213,"plan":"GOAT","windows":[{"id":"five_hour","used":0.07,"total":14,"resetsAt":1798488024},{"id":"month","used":1,"total":null,"resetsAt":null}]},"requests":[[1798484500.5,0.25,1200]]}}
             """;
@@ -93,26 +93,25 @@ public class ParserTests
 
     [Theory]
     [InlineData("Fix the login page", "Fix the login page")]
-    [InlineData("Read C:\\Users\\me\\a.txt now", "Read … now")]
-    [InlineData("Mail bob.smith@corp.co.id today", "Mail … today")]
-    [InlineData("Open https://x.y/z?k=1", "Open …")]
-    [InlineData("Look in ~/notes/a.md and ./src", "Look in …")]
-    [InlineData("Look in ./src/b now", "Look in … now")]
-    [InlineData("Read C:\\Program Files\\Client Corp\\secret plan.docx now", "Read … now")]
-    [InlineData("Read C:\\Client v1.old\\Client Corp plan", "Read …")]
-    [InlineData("Open \\\\server\\Client Corp\\plan", "Open …")]
-    [InlineData("Read /home/me/Client Corp/plan.docx now", "Read … now")]
-    [InlineData("Fix src/Tokendew/App/WebPane.cs today", "Fix … today")]
-    [InlineData("Fix App\\WebPane.cs today", "Fix … today")]
+    [InlineData("Read C:\\Program Files\\Client Corp\\plan.docx now", "Read C:\\Program Files\\Client Corp\\plan.docx now")]
+    [InlineData("Fix src/Tokendew/App/WebPane.cs today", "Fix src/Tokendew/App/WebPane.cs today")]
+    [InlineData("Mail bob.smith@corp.co.id today", "Mail bob.smith@corp.co.id today")]
+    [InlineData("Open https://x.y/z?k=1", "Open https://x.y/z?k=1")]
+    [InlineData("Open https://me:Hunter2@box/a?sig=ab%2F1&x=1", "Open https://…@box/a?sig=…&x=1")]
+    [InlineData("Call https://fn.site/api?code=abc==", "Call https://fn.site/api?code=…")]
+    [InlineData("Clean 2026-12-28-fix-the-login-page-afad047a", "Clean 2026-12-28-fix-the-login-page-afad047a")]
+    [InlineData("Fix DOT_PurchRequisitionReportContract2", "Fix DOT_PurchRequisitionReportContract2")]
+    [InlineData("Try 9f1aff24ff341a8b3ddeb6e031f6c891ee93d8a8", "Try …")]
+    [InlineData("Try q7Rz2LmW9xTc4VbN8kPd3HsY6gJf", "Try …")]
     [InlineData("Rotate AKIAIOSFODNN7EXAMPLE now", "Rotate … now")]
     [InlineData("Try ghp_abc123 and sk-abc", "Try … and …")]
     [InlineData("Login pw=Hunter2!x fails", "Login … fails")]
     [InlineData("Set DB_PASSWORD: Hunter2 here", "Set … here")]
-    [InlineData("/goal fix the login page", "… fix the login page")]
+    [InlineData("/goal fix the login page", "/goal fix the login page")]
     [InlineData("Compare A/B and 50/50 splits", "Compare A/B and 50/50 splits")]
     [InlineData("Use sk-proj-abcd1234efgh5678ijkl9012mnop", "Use …")]
     [InlineData("  ", null)]
-    public void Titles_lose_paths_addresses_and_secrets(string title, string? expected) => Assert.Equal(expected, TitleGuard.Clean(title));
+    public void Titles_lose_only_secrets(string title, string? expected) => Assert.Equal(expected, TitleGuard.Clean(title));
 
     [Fact(Timeout = 5000)]
     public Task A_huge_title_is_cleaned_at_once() => Task.Run(() => TitleGuard.Clean(new string('x', 20_000)));
